@@ -1,0 +1,27 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies and generated output
+node_modules/
+dist/
+build/
+.next/
+out/
+coverage/
+*.log
+*.tsbuildinfo
+
+# Local tools and OS metadata
+.DS_Store
+.idea/
+.vscode/
+.vercel/
+.netlify/
+
+# Private research and identifiable participant information
+private/
+research/raw/
