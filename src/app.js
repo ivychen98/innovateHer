@@ -29,16 +29,22 @@ const memberCard = (member, detail = false) => `
 `
 
 let topicFilter = ''
+let regionFilter = ''
 const options = (dictionary, selected) => Object.entries(dictionary).map(([id, label]) =>
   `<option value="${id}"${id === selected ? ' selected' : ''}>${Array.isArray(label) ? t(...label) : label}</option>`).join('')
 function filters() {
   return `<section class="panel"><h2>${t('Find partners your way', '按你的偏好找伙伴')}</h2>
     <label>${t('Topics I’d like to talk about', '想聊的话题')}
     <select data-filter="topic"><option value="">${t('Any topic', '不限话题')}</option>
-    ${options(topics, topicFilter)}</select></label></section>`
+    ${options(topics, topicFilter)}</select></label>
+    <label>${t('Regions I’d like to meet', '想认识的地区')}
+    <select data-filter="region"><option value="">${t('Any region', '不限地区')}</option>
+    <option value="unsure"${regionFilter === 'unsure' ? ' selected' : ''}>${t('Not sure yet', '还没想好')}</option>
+    ${options(regions, regionFilter)}</select></label></section>`
 }
 function results() {
-  return members.filter(member => !topicFilter || member.topics.includes(topicFilter))
+  return members.filter(member => (!topicFilter || member.topics.includes(topicFilter)) &&
+    (!regionFilter || regionFilter === 'unsure' || member.region === regionFilter))
 }
 function discovery(id) {
   if (id) {
@@ -85,10 +91,12 @@ app.addEventListener('click', event => {
   }
 })
 app.addEventListener('change', event => {
-  if (event.target.dataset.filter === 'topic') {
-    topicFilter = event.target.value
+  const filter = event.target.dataset.filter
+  if (filter) {
+    if (filter === 'topic') topicFilter = event.target.value
+    if (filter === 'region') regionFilter = event.target.value
     render()
-    app.querySelector('[data-filter="topic"]').focus()
+    app.querySelector(`[data-filter="${filter}"]`).focus()
   }
 })
 window.addEventListener('hashchange', render)
