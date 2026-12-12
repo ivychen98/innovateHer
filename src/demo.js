@@ -67,11 +67,15 @@ export function episodeAction(demo, member, actor, action, value) {
     }
   }
   if (episode.review && !episode.review.published) {
+    const both = ['self', member].every(id => episode.review.approvals[id] === true)
+    if (action === 'review' && both) episode.review.checked = true
+    if (action === 'publish' && both && episode.review.checked) episode.review.published = true
     if (action === 'revise') {
       episode.review = { version: episode.review.version + 1, approvals: {} }
     }
     if (action === 'approve' || action === 'reject') {
       episode.review.approvals[actor] = action === 'approve'
+      if (action === 'reject') delete episode.review.checked
     }
   }
 }

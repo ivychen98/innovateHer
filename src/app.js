@@ -300,6 +300,7 @@ function recording(member, episode) {
 function publishing(member, episode) {
   const review = episode.review
   if (!review) return ''
+  if (review.published) return `<p role="status" class="badge">${t('Demo published','演示发布完成')} · v${review.version}</p>`
   const both = ['self', member.id].every(id => review.approvals[id] === true)
   return `<h3>${t('Review the demo episode','审阅演示播客')} · v${review.version}</h3>
     <blockquote>${esc(episode.topic.text)}<small>${t('Sample edit · transcript excerpt','示例剪辑 · 文字节选')}</small>
@@ -313,6 +314,7 @@ function publishing(member, episode) {
     ${episodeButton(member,'revise',t('Create revised sample','更新示例版本'))}
     ${episodeButton(member,'approve',t('Approve this version','批准此版本'))}
     ${episodeButton(member,'reject',t('Decline publication','拒绝发布'))}
+    ${episodeButton(member,'review', review.checked ? t('Demo review passed','演示审核已通过') : t('Run demo review','执行演示审核'),!both || review.checked)}
     ${episodeButton(member,'publish',t('Publish demo','演示发布'),!both || !review.checked)}</div>`
 }
 function planning(member, episode) {
