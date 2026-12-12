@@ -94,8 +94,14 @@ const statuses = {
 }
 function inbox() {
   const items = members.filter(member => demoState.exchanges[member.id] && (actor === 'self' || actor === member.id))
-  return `<h1>${t('Demo inbox','演示收件箱')}</h1>${items.length ?
-    items.map(member => inboxItem(member)).join('') : `<p>${t('No invitations yet.','暂无邀请。')}</p>`}`
+  return `<h1>${t('Demo inbox','演示收件箱')}</h1>${items.length || Object.keys(demoState.gifts).length ?
+    items.map(member => inboxItem(member)).join('') + giftInbox() : `<p>${t('No invitations yet.','暂无邀请。')}</p>`}`
+}
+function giftInbox() {
+  return members.filter(member => demoState.gifts[member.id] && (actor === 'self' || actor === member.id)).map(member =>
+    `<section class="panel"><h2>${t('Demo card gift','演示赠卡')} · ${esc(member.name)}</h2>
+    ${actor === member.id ? `<details><summary>${t('View gift','查看赠卡')}</summary>${sharedCard(demoState.gifts[member.id])}</details>` :
+    `<p>${t('Demo gift sent','演示赠卡已送出')}</p>`}</section>`).join('')
 }
 function inboxItem(member) {
   const exchange = demoState.exchanges[member.id]
@@ -112,14 +118,15 @@ let pendingMember
 let pendingAction
 function exchangePanel(member) {
   if (actor !== 'self') return ''
+  const gift = `<button data-start-gift="${member.id}" ${demoState.gifts[member.id] ? 'disabled' : ''}>${t('Send a card','送卡片')}</button>`
   const exchange = demoState.exchanges[member.id]
   if (exchange && ['pending','accepted'].includes(exchange.status)) {
     return `<section class="panel"><h2>${t(...statuses[exchange.status])}</h2>
-    <a href="#inbox">${t('Open demo inbox','打开演示收件箱')}</a></section>`
+    <a href="#inbox">${t('Open demo inbox','打开演示收件箱')}</a> ${gift}</section>`
   }
   return `<section class="panel"><h2>${t('Exchange cards','交换卡片')}</h2>
     <p>${t('Choose what to share before sending a demo invitation.', '发出演示邀请前，先确认要分享的资料。')}</p>
-    <button class="primary" data-start-exchange="${member.id}">${t('Exchange cards','交换卡片')}</button></section>`
+    <button class="primary" data-start-exchange="${member.id}">${t('Exchange cards','交换卡片')}</button> ${gift}</section>`
 }
 function confirmExchange(member) {
   return `<p><a href="#discover/${member.id}">${t('Back to card','返回卡片')}</a></p>
@@ -129,7 +136,12 @@ function confirmExchange(member) {
 function discovery(id, step) {
   if (id) {
     const member = members.find(candidate => candidate.id === id)
-    if (member && step === 'exchange' && confirmedCard) return confirmExchange(member)
+    if (member && step === 'gift' && confirmedCard && actor === 'self') {
+      return `<p><a href="#discover/${member.id}">${t('Back to card','返回卡片')}</a></p>
+      <h1>${t('Send a demo card to','送出演示卡片给')} ${esc(member.name)}</h1>
+      ${sharedCard(confirmedCard)}<button class="primary" data-send-gift="${member.id}">${t('Confirm demo gift','确认演示赠卡')}</button>`
+    }
+    if (member && actor === 'self' && step === 'exchange' && confirmedCard) return confirmExchange(member)
     return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>` +
       (member ? memberCard(member, true) + exchangePanel(member) : `<h1>${t('Card unavailable', '卡片暂不可用')}</h1>`)
   }
@@ -247,6 +259,17 @@ app.addEventListener('click', event => {
   const send = event.target.closest('[data-send-exchange]')
   if (send && actor === 'self' && confirmedCard) {
     updateDemo(state => sendExchange(state, send.dataset.sendExchange, confirmedCard))
+    if (!demoError) location.hash = 'inbox'
+  }
+  const startGift = event.target.closest('[data-start-gift]')
+  if (startGift && actor === 'self') {
+    pendingMember = startGift.dataset.startGift
+    pendingAction = 'gift'
+    location.hash = confirmedCard ? 'discover/' + pendingMember + '/gift' : 'card'
+  }
+  const sendGift = event.target.closest('[data-send-gift]')
+  if (sendGift && actor === 'self' && confirmedCard) {
+    updateDemo(state => { state.gifts[sendGift.dataset.sendGift] ??= confirmedCard })
     if (!demoError) location.hash = 'inbox'
   }
   const startExchange = event.target.closest('[data-start-exchange]')
