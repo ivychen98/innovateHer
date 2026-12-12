@@ -74,11 +74,24 @@ function results() {
     (!preferences.time || member.time === preferences.time) &&
     (!preferences.experience || member.experience === preferences.experience))
 }
-function discovery(id) {
+let pendingMember
+let pendingAction
+function exchangePanel(member) {
+  return `<section class="panel"><h2>${t('Exchange cards','交换卡片')}</h2>
+    <p>${t('Choose what to share before sending a demo invitation.', '发出演示邀请前，先确认要分享的资料。')}</p>
+    <button class="primary" data-start-exchange="${member.id}">${t('Exchange cards','交换卡片')}</button></section>`
+}
+function confirmExchange(member) {
+  return `<p><a href="#discover/${member.id}">${t('Back to card','返回卡片')}</a></p>
+    <h1>${t('Exchange cards with','与这位伙伴交换卡片')} ${esc(member.name)}</h1>
+    ${sharedCard(confirmedCard)}`
+}
+function discovery(id, step) {
   if (id) {
     const member = members.find(candidate => candidate.id === id)
+    if (member && step === 'exchange' && confirmedCard) return confirmExchange(member)
     return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>` +
-      (member ? memberCard(member, true) : `<h1>${t('Card unavailable', '卡片暂不可用')}</h1>`)
+      (member ? memberCard(member, true) + exchangePanel(member) : `<h1>${t('Card unavailable', '卡片暂不可用')}</h1>`)
   }
   const matches = results()
   return `<section class="hero"><h1>${t('Find someone to talk with.', '找一个可以聊聊的人。')}</h1>
@@ -157,9 +170,9 @@ function captureCard(form) {
 }
 
 function render() {
-  const [route = 'discover', id] = (location.hash.slice(1) || 'discover').split('/')
+  const [route = 'discover', id, step] = (location.hash.slice(1) || 'discover').split('/')
   const content = route === 'discover'
-    ? discovery(id)
+    ? discovery(id, step)
     : route === 'card' ? (id === 'preview' ? cardPreview() : cardForm())
     : '<h1>' + t(...(pages[route] || ['Page not found', '找不到页面'])) + '</h1>'
   document.documentElement.lang = language === 'zh' ? 'zh-Hans' : 'en'
@@ -180,6 +193,12 @@ function render() {
 }
 
 app.addEventListener('click', event => {
+  const startExchange = event.target.closest('[data-start-exchange]')
+  if (startExchange) {
+    pendingMember = startExchange.dataset.startExchange
+    pendingAction = 'exchange'
+    location.hash = confirmedCard ? 'discover/' + pendingMember + '/exchange' : 'card'
+  }
   const retry = event.target.closest('[data-retry-translation]')
   if (retry) {
     retriedTranslation = retry.dataset.retryTranslation
@@ -196,7 +215,9 @@ app.addEventListener('click', event => {
         confirmedCard = profile
       } catch { cardNotice = 'failed' }
     }
-    location.hash = 'card'
+    location.hash = pendingMember && confirmedCard && cardNotice !== 'failed' ?
+      'discover/' + pendingMember + '/' + pendingAction : 'card'
+    pendingMember = undefined
     render()
   }
   if (event.target.closest('[data-clear]')) {
