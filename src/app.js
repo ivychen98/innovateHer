@@ -1,3 +1,4 @@
+import { freshDemo, loadDemo, sendExchange } from './demo.js'
 import { blankCard, validateCard } from './card.js'
 import { members, topics, regions, languages } from './data.js'
 const app = document.querySelector('#app')
@@ -74,9 +75,43 @@ function results() {
     (!preferences.time || member.time === preferences.time) &&
     (!preferences.experience || member.experience === preferences.experience))
 }
+let demoState = loadDemo(localStorage)
+let actor = 'self'
+let demoError = false
+function updateDemo(change) {
+  const updated = structuredClone(demoState)
+  change(updated)
+  try {
+    localStorage.setItem('uw-demo', JSON.stringify(updated))
+    demoState = updated
+    demoError = false
+  } catch { demoError = true }
+  render()
+}
+const statuses = {
+  pending: ['Waiting for a reply','等待回应'], accepted: ['Cards exchanged','已交换卡片'],
+  declined: ['Declined','已拒绝'], withdrawn: ['Withdrawn','已撤回'], cancelled: ['Cancelled','已取消'],
+}
+function inbox() {
+  const items = members.filter(member => demoState.exchanges[member.id] && (actor === 'self' || actor === member.id))
+  return `<h1>${t('Demo inbox','演示收件箱')}</h1>${items.length ?
+    items.map(member => inboxItem(member)).join('') : `<p>${t('No invitations yet.','暂无邀请。')}</p>`}`
+}
+function inboxItem(member) {
+  const exchange = demoState.exchanges[member.id]
+  return `<section class="panel"><h2>${esc(member.name)}</h2>
+    <p>${t(...statuses[exchange.status])}</p>
+    ${actor === member.id ? sharedCard(exchange.profile) : ''}</section>`
+}
 let pendingMember
 let pendingAction
 function exchangePanel(member) {
+  if (actor !== 'self') return ''
+  const exchange = demoState.exchanges[member.id]
+  if (exchange && ['pending','accepted'].includes(exchange.status)) {
+    return `<section class="panel"><h2>${t(...statuses[exchange.status])}</h2>
+    <a href="#inbox">${t('Open demo inbox','打开演示收件箱')}</a></section>`
+  }
   return `<section class="panel"><h2>${t('Exchange cards','交换卡片')}</h2>
     <p>${t('Choose what to share before sending a demo invitation.', '发出演示邀请前，先确认要分享的资料。')}</p>
     <button class="primary" data-start-exchange="${member.id}">${t('Exchange cards','交换卡片')}</button></section>`
@@ -84,7 +119,7 @@ function exchangePanel(member) {
 function confirmExchange(member) {
   return `<p><a href="#discover/${member.id}">${t('Back to card','返回卡片')}</a></p>
     <h1>${t('Exchange cards with','与这位伙伴交换卡片')} ${esc(member.name)}</h1>
-    ${sharedCard(confirmedCard)}`
+    ${sharedCard(confirmedCard)}<button class="primary" data-send-exchange="${member.id}">${t('Send demo invitation','发出演示邀请')}</button>`
 }
 function discovery(id, step) {
   if (id) {
@@ -173,6 +208,7 @@ function render() {
   const [route = 'discover', id, step] = (location.hash.slice(1) || 'discover').split('/')
   const content = route === 'discover'
     ? discovery(id, step)
+    : route === 'inbox' ? inbox()
     : route === 'card' ? (id === 'preview' ? cardPreview() : cardForm())
     : '<h1>' + t(...(pages[route] || ['Page not found', '找不到页面'])) + '</h1>'
   document.documentElement.lang = language === 'zh' ? 'zh-Hans' : 'en'
@@ -180,7 +216,12 @@ function render() {
     <header><div class="bar"><a class="brand" href="#discover">Unburwomen</a>
     <nav aria-label="${t('Main navigation', '主导航')}">${Object.entries(pages).map(([id,label]) =>
       '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><button data-language="${t('zh', 'en')}" lang="${t('zh-Hans', 'en')}">${t('简体中文', 'English')}</button></div></header>
-    <main id="main">${content}</main><footer>Unburwomen</footer>
+    <main id="main"><aside class="panel actions" aria-label="${t('Demo controls','演示控制')}">
+    <span class="badge">${t('Local demo','本地演示')}</span>
+    <label>${t('Act as','当前身份')} <select data-actor>${options({ self: ['A · You','A · 你'], ...Object.fromEntries(members.map(member => [member.id, 'B · ' + member.name])) },actor)}</select></label>
+    <a class="button" href="#inbox">${t('Inbox','收件箱')}</a>
+    <button data-reset-demo>${t('Reset demo activity','重置演示活动')}</button></aside>
+    ${demoError ? `<p role="alert">${t('Could not save. Try again.','保存失败，请重试。')}</p>` : ''}${content}</main><footer>Unburwomen</footer>
     <dialog aria-labelledby="language-title"><h2 id="language-title">Choose your language · 选择界面语言</h2>
     <div class="actions"><button data-language="en" lang="en">English</button>
     <button data-language="zh" lang="zh-Hans">简体中文</button></div></dialog>
@@ -193,6 +234,14 @@ function render() {
 }
 
 app.addEventListener('click', event => {
+  if (event.target.closest('[data-reset-demo]') && confirm(t('Reset invitations and episode progress?','重置邀请和播客进度？'))) {
+    updateDemo(state => Object.assign(state, freshDemo()))
+  }
+  const send = event.target.closest('[data-send-exchange]')
+  if (send && actor === 'self' && confirmedCard) {
+    updateDemo(state => sendExchange(state, send.dataset.sendExchange, confirmedCard))
+    if (!demoError) location.hash = 'inbox'
+  }
   const startExchange = event.target.closest('[data-start-exchange]')
   if (startExchange) {
     pendingMember = startExchange.dataset.startExchange
@@ -255,6 +304,11 @@ app.addEventListener('input', event => {
   if (event.target.form?.id === 'my-card') captureCard(event.target.form)
 })
 app.addEventListener('change', event => {
+  if (event.target.matches('[data-actor]')) {
+    actor = event.target.value
+    render()
+    app.querySelector('[data-actor]').focus()
+  }
   const filter = event.target.dataset.filter
   if (filter) {
     if (filter === 'topic') topicFilter = event.target.value
