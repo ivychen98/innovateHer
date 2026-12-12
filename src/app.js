@@ -77,6 +77,21 @@ function discovery(id) {
 
 let card = blankCard(language)
 let errors = []
+let cardNotice = ''
+try {
+  const saved = JSON.parse(localStorage.getItem('uw-card'))
+  if (saved) card = { ...card, ...saved }
+} catch {}
+function saveCard() {
+  try {
+    localStorage.setItem('uw-card', JSON.stringify(card))
+    cardNotice = 'saved'
+    return true
+  } catch {
+    cardNotice = 'failed'
+    return false
+  }
+}
 const labels = {
   name: ['Name or nickname','昵称'], place: ['Region','地区'], speech: ['Languages I speak','口语'],
   gender: ['Gender','性别'], email: ['Email','邮箱'], bio: ['A few words about me','自我介绍'],
@@ -92,6 +107,7 @@ function cardForm() {
     <p>${t('Demo only. Use a fictional email and details.', '仅供演示。请填写虚构邮箱及资料。')}</p>
     ${errors.length ? `<ul role="alert" class="error">${errors.map(key => `<li>${key.endsWith('Length') || key === 'emailFormat' ?
       t(...labels[key]) : t('Required: ','必填：') + t(...labels[key])}</li>`).join('')}</ul>` : ''}
+    ${cardNotice ? `<p role="status">${cardNotice === 'saved' ? t('Draft saved on this device.','草稿已保存在此设备。') : t('Couldn’t save. Your entries are still here. Try again.','保存失败，输入已保留。请重试。')}</p>` : ''}
     <form id="my-card" novalidate>
     <div class="grid">${field('name')}${field('place')}${field('speech')}
     <label>${t(...labels.gender)}<select name="gender"><option value="">${t('Choose','请选择')}</option>
@@ -102,7 +118,8 @@ function cardForm() {
     <label>${t(...labels.bio)}<textarea name="bio">${esc(card.bio)}</textarea></label>
     <label>${t('Original language','原文语言')}<select name="lang">${options(languages,card.lang)}</select></label>
     ${field('availability')}
-    <button class="primary">${t('Check my card','检查卡片')}</button></form></section>`
+    <button class="primary">${t('Check my card','检查卡片')}</button>
+    <button value="save">${t('Save draft','保存草稿')}</button></form></section>`
 }
 
 function captureCard(form) {
@@ -153,7 +170,8 @@ app.addEventListener('submit', event => {
   if (event.target.id === 'my-card') {
     event.preventDefault()
     captureCard(event.target)
-    errors = validateCard(card)
+    errors = event.submitter?.value === 'save' ? [] : validateCard(card)
+    if (event.submitter?.value === 'save') saveCard()
     render()
   }
   if (event.target.id === 'preferences') {
