@@ -90,7 +90,7 @@ function updateDemo(change) {
 }
 const statuses = {
   pending: ['Waiting for a reply','等待回应'], accepted: ['Cards exchanged','已交换卡片'],
-  declined: ['Declined','已拒绝'], withdrawn: ['Withdrawn','已撤回'], cancelled: ['Cancelled','已取消'],
+  declined: ['Declined','已拒绝'], withdrawn: ['Withdrawn','已撤回'], cancelled: ['Cancelled','已取消'], confirmed: ['Confirmed','已确认'],
 }
 function inbox() {
   const items = members.filter(member => demoState.exchanges[member.id] && (actor === 'self' || actor === member.id))
@@ -272,7 +272,10 @@ function booking(member, episode) {
   })
   return `<h3>${t('Demo booking','演示预约')}</h3>
     <p class="muted">A · Australia/Melbourne / ${esc(member.name)} · ${member.zone}</p>
-    ${request ? `<p>${displayPair(request.at)} · ${languages[request.language]} · ${t(...statuses[request.status])}</p>` : ''}
+    ${request ? `<p>${displayPair(request.at)} · ${languages[request.language]} · ${t(...statuses[request.status === 'accepted' ? 'confirmed' : request.status])}</p>` : ''}
+    ${actor === member.id && request?.status === 'pending' ? `<div class="actions">
+      ${episodeButton(member,'accept-booking',t('Accept time','接受时段'))}
+      ${episodeButton(member,'decline-booking',t('Decline time','拒绝时段'))}</div>` : ''}
     ${actor === 'self' && (!request || ['cancelled','declined'].includes(request.status)) ?
       episodeForm(member,'book',`<label>${t('Time slot','时段')}<select name="at">${slots.map(instant =>
       `<option value="${instant}">${displayPair(instant)}</option>`).join('')}</select></label>

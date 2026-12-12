@@ -48,4 +48,8 @@ export function episodeAction(demo, member, actor, action, value) {
       Number.isFinite(Date.parse(value.at)) && Date.parse(value.at) > Date.now() && value.language) {
     episode.booking = { at: value.at, language: value.language, status: 'pending' }
   }
+  if (episode.booking?.status === 'pending' && actor === member) {
+    if (action === 'accept-booking') episode.booking.status = 'accepted'
+    if (action === 'decline-booking') episode.booking.status = 'declined'
+  }
 }
