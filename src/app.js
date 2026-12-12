@@ -100,6 +100,16 @@ const labels = {
   emailFormat: ['Enter a valid email address.','请输入有效邮箱。'],
   bioLength: ['Use at most 200 characters for your introduction.','自我介绍最多 200 个字符。'],
 }
+function sharedCard(profile) {
+  return `<article class="partner"><h2>${esc(profile.name)}</h2>
+    <p>${esc(profile.place)} · ${esc(profile.speech)}</p>${tags(profile.topics)}
+    ${profile.bio ? `<blockquote><small>${t('Original','原文')} · ${languages[profile.lang]}</small>
+    <span lang="${profile.lang}">${esc(profile.bio)}</span></blockquote>` : ''}</article>`
+}
+function cardPreview() {
+  return `<h1>${t('How partners see you','伙伴看到的卡片')}</h1>
+    ${sharedCard(card)}<div class="actions"><a class="button" href="#card">${t('Edit','继续编辑')}</a></div>`
+}
 function cardForm() {
   const field = (key, type = 'text') => `<label>${t(...labels[key])}
     <input name="${key}" type="${type}" value="${esc(card[key])}" ${errors.includes(key) ? 'aria-invalid="true"' : ''}></label>`
@@ -118,7 +128,7 @@ function cardForm() {
     <label>${t(...labels.bio)}<textarea name="bio">${esc(card.bio)}</textarea></label>
     <label>${t('Original language','原文语言')}<select name="lang">${options(languages,card.lang)}</select></label>
     ${field('availability')}
-    <button class="primary">${t('Check my card','检查卡片')}</button>
+    <button class="primary">${t('Preview my card','预览卡片')}</button>
     <button value="save">${t('Save draft','保存草稿')}</button></form></section>`
 }
 
@@ -131,7 +141,7 @@ function render() {
   const [route = 'discover', id] = (location.hash.slice(1) || 'discover').split('/')
   const content = route === 'discover'
     ? discovery(id)
-    : route === 'card' ? cardForm()
+    : route === 'card' ? (id === 'preview' ? cardPreview() : cardForm())
     : '<h1>' + t(...(pages[route] || ['Page not found', '找不到页面'])) + '</h1>'
   document.documentElement.lang = language === 'zh' ? 'zh-Hans' : 'en'
   app.innerHTML = `
@@ -172,6 +182,7 @@ app.addEventListener('submit', event => {
     captureCard(event.target)
     errors = event.submitter?.value === 'save' ? [] : validateCard(card)
     if (event.submitter?.value === 'save') saveCard()
+    else if (!errors.length) location.hash = 'card/preview'
     render()
   }
   if (event.target.id === 'preferences') {
