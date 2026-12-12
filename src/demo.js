@@ -67,6 +67,9 @@ export function episodeAction(demo, member, actor, action, value) {
     }
   }
   if (episode.review && !episode.review.published) {
+    if (action === 'revise') {
+      episode.review = { version: episode.review.version + 1, approvals: {} }
+    }
     if (action === 'approve' || action === 'reject') {
       episode.review.approvals[actor] = action === 'approve'
     }

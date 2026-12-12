@@ -303,11 +303,14 @@ function publishing(member, episode) {
   const both = ['self', member.id].every(id => review.approvals[id] === true)
   return `<h3>${t('Review the demo episode','审阅演示播客')} · v${review.version}</h3>
     <blockquote>${esc(episode.topic.text)}<small>${t('Sample edit · transcript excerpt','示例剪辑 · 文字节选')}</small>
-    ${t('Let’s start with what a day in your life looks like.','我们先聊聊，你的一天是什么样？')}</blockquote>
+    ${review.version % 2 ?
+      t('Let’s start with what a day in your life looks like.','我们先聊聊，你的一天是什么样？') :
+      t('What surprised you about hearing someone else’s story?', '听到对方的故事后，什么让你意外？')}</blockquote>
     <p>${['self', member.id].map(id => (id === 'self' ? 'A' : member.name) + ' · ' +
       (review.approvals[id] === true ? t('Approved','已批准') : review.approvals[id] === false ?
         t('Declined','已拒绝') : t('Pending','待确认'))).join(' / ')}</p>
     <div class="actions">
+    ${episodeButton(member,'revise',t('Create revised sample','更新示例版本'))}
     ${episodeButton(member,'approve',t('Approve this version','批准此版本'))}
     ${episodeButton(member,'reject',t('Decline publication','拒绝发布'))}
     ${episodeButton(member,'publish',t('Publish demo','演示发布'),!both || !review.checked)}</div>`
