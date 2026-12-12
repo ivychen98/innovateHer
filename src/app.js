@@ -5,8 +5,10 @@ const pages = {
   episodes: ['Episodes', '播客'],
   support: ['Support', '支持'],
 }
-let language = 'en'
-let firstVisit = true
+let savedLanguage
+try { savedLanguage = localStorage.getItem('uw-language') } catch {}
+let language = savedLanguage === 'zh' ? 'zh' : 'en'
+let firstVisit = !['en', 'zh'].includes(savedLanguage)
 const t = (en, zh) => language === 'zh' ? zh : en
 
 function render() {
@@ -19,7 +21,7 @@ function render() {
   app.innerHTML = `
     <header><div class="bar"><a class="brand" href="#discover">Unburwomen</a>
     <nav aria-label="${t('Main navigation', '主导航')}">${Object.entries(pages).map(([id,label]) =>
-      '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav></div></header>
+      '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><button data-language="${t('zh', 'en')}" lang="${t('zh-Hans', 'en')}">${t('简体中文', 'English')}</button></div></header>
     <main id="main">${content}</main><footer>Unburwomen</footer>
     <dialog aria-labelledby="language-title"><h2 id="language-title">Choose your language · 选择界面语言</h2>
     <div class="actions"><button data-language="en" lang="en">English</button>
@@ -37,6 +39,7 @@ app.addEventListener('click', event => {
   if (option) {
     language = option.dataset.language
     firstVisit = false
+    try { localStorage.setItem('uw-language', language) } catch {}
     render()
   }
 })
