@@ -39,8 +39,8 @@ export function episodeAction(demo, member, actor, action, value) {
     episode.topic.confirmed = true
   }
   if (!episode.topic?.confirmed) return
-  if (action === 'save-outline') {
+  if (['save-outline', 'submit-outline'].includes(action) && (action === 'save-outline' || value?.trim())) {
     episode.outlines ??= {}
-    episode.outlines[actor] = { text: value, submitted: false }
+    episode.outlines[actor] = { text: value, submitted: action === 'submit-outline' }
   }
 }

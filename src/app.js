@@ -250,9 +250,12 @@ const outlinePrompt = () => t('What does a day in your life look like?','你的�
 function outline(member, episode) {
   const draft = episode.outlines?.[actor]
   return `<h3>${t('Episode outline','本期提纲')}</h3>
-    ${episodeForm(member,'save-outline',
-      `<label>${outlinePrompt()}<textarea name="value" maxlength="2400">${esc(draft?.text)}</textarea></label>`,
-      t('Save outline draft','保存提纲草稿'))}`
+    <p>${['self', member.id].map(id => (id === 'self' ? 'A' : member.name) + ' · ' +
+      (episode.outlines?.[id]?.submitted ? t('Submitted','已提交') : t('Editing','编辑中'))).join(' / ')}</p>
+    <form data-episode-form="save-outline" data-member="${member.id}">
+      <label>${outlinePrompt()}<textarea name="value" maxlength="2400">${esc(draft?.text)}</textarea></label>
+      <button value="save-outline">${t('Save outline draft','保存提纲草稿')}</button>
+      <button value="submit-outline" class="primary">${t('Submit outline','提交提纲')}</button></form>`
 }
 function planning(member, episode) {
   const topic = episode.topic
@@ -372,7 +375,7 @@ app.addEventListener('submit', event => {
   if (episodeForm) {
     event.preventDefault()
     const value = new FormData(event.target).get('value')
-    updateDemo(state => episodeAction(state, event.target.dataset.member, actor, episodeForm, value))
+    updateDemo(state => episodeAction(state, event.target.dataset.member, actor, event.submitter?.value || episodeForm, value))
   }
   if (event.target.id === 'my-card') {
     event.preventDefault()
