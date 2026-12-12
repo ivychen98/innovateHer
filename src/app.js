@@ -28,6 +28,18 @@ const memberCard = (member, detail = false) => `
   ${detail ? '' : `<div class="actions"><a class="button" href="#discover/${member.id}">${t('View card', '查看卡片')}</a></div>`}</article>
 `
 
+let topicFilter = ''
+const options = (dictionary, selected) => Object.entries(dictionary).map(([id, label]) =>
+  `<option value="${id}"${id === selected ? ' selected' : ''}>${Array.isArray(label) ? t(...label) : label}</option>`).join('')
+function filters() {
+  return `<section class="panel"><h2>${t('Find partners your way', '按你的偏好找伙伴')}</h2>
+    <label>${t('Topics I’d like to talk about', '想聊的话题')}
+    <select data-filter="topic"><option value="">${t('Any topic', '不限话题')}</option>
+    ${options(topics, topicFilter)}</select></label></section>`
+}
+function results() {
+  return members.filter(member => !topicFilter || member.topics.includes(topicFilter))
+}
 function discovery(id) {
   if (id) {
     const member = members.find(candidate => candidate.id === id)
@@ -36,9 +48,9 @@ function discovery(id) {
   }
   return `<section class="hero"><h1>${t('Find someone to talk with.', '找一个可以聊聊的人。')}</h1>
     <p>${t('Meet women across regions and find a partner to co-create a podcast.', '认识来自不同地区的女性，找一位可以一起制作播客的伙伴。')}</p></section>
-    <h2>${t('Recommended for you', '为你推荐')}</h2>
+    ${filters()}<h2>${t('Recommended for you', '为你推荐')}</h2>
     <p class="muted">${t('Browse demo cards before creating your own.', '可以先浏览演示成员，再填写自己的卡片。')}</p>
-    <div class="grid">${members.map(member => memberCard(member)).join('')}</div>`
+    <div class="grid">${results().map(member => memberCard(member)).join('')}</div>`
 }
 
 function render() {
@@ -70,6 +82,13 @@ app.addEventListener('click', event => {
     firstVisit = false
     try { localStorage.setItem('uw-language', language) } catch {}
     render()
+  }
+})
+app.addEventListener('change', event => {
+  if (event.target.dataset.filter === 'topic') {
+    topicFilter = event.target.value
+    render()
+    app.querySelector('[data-filter="topic"]').focus()
   }
 })
 window.addEventListener('hashchange', render)
