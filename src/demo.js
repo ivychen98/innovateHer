@@ -13,5 +13,7 @@ export function sendExchange(demo, member, profile) {
 
 export function replyExchange(demo, member, actor, status) {
   const exchange = demo.exchanges[member]
-  if (exchange?.status === 'pending' && actor === member && ['accepted','declined'].includes(status)) exchange.status = status
+  if (exchange?.status !== 'pending') return
+  if ((actor === member && ['accepted','declined'].includes(status)) ||
+      (actor === 'self' && status === 'withdrawn')) exchange.status = status
 }
