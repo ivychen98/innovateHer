@@ -26,8 +26,14 @@ const memberCard = (member, detail = false) => `
   ${tags(member.topics)}
   <blockquote><small>${t('Original', '原文')} · ${languages[member.lang]}</small>
   <span lang="${member.lang}">${esc(member.bio)}</span></blockquote>
-  ${detail ? '' : `<div class="actions"><a class="button" href="#discover/${member.id}">${t('View card', '查看卡片')}</a></div>`}</article>
+  ${detail ? translation(member) : `<div class="actions"><a class="button" href="#discover/${member.id}">${t('View card', '查看卡片')}</a></div>`}</article>
 `
+
+function translation(member) {
+  const translated = member.translations?.[language]
+  if (member.lang === language || !translated) return ''
+  return `<blockquote><small>${t('Sample translation','样例译文')} · ${languages[language]}</small>${esc(translated)}</blockquote>`
+}
 
 let topicFilter = ''
 let regionFilter = ''
