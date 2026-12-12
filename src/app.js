@@ -29,9 +29,18 @@ const memberCard = (member, detail = false) => `
   ${detail ? translation(member) : `<div class="actions"><a class="button" href="#discover/${member.id}">${t('View card', '查看卡片')}</a></div>`}</article>
 `
 
+let retriedTranslation
 function translation(member) {
   const translated = member.translations?.[language]
-  if (member.lang === language || !translated) return ''
+  if (member.lang === language) return ''
+  if (!translated) {
+    const fallback = member.translations?.en
+    return `<p role="status">${retriedTranslation === member.id ?
+      t('Still unavailable. The original is above.','翻译仍不可用，原文见上方。') :
+      t('Translation unavailable. You can still read the original.','翻译暂不可用，仍可阅读原文。')}</p>
+      ${fallback ? `<blockquote lang="en"><small>${t('English fallback · sample','英文回退 · 样例')}</small>${esc(fallback)}</blockquote>` : ''}
+      <button data-retry-translation="${member.id}">${t('Try again','重试')}</button>`
+  }
   return `<blockquote><small>${t('Sample translation','样例译文')} · ${languages[language]}</small>${esc(translated)}</blockquote>`
 }
 
@@ -171,6 +180,12 @@ function render() {
 }
 
 app.addEventListener('click', event => {
+  const retry = event.target.closest('[data-retry-translation]')
+  if (retry) {
+    retriedTranslation = retry.dataset.retryTranslation
+    render()
+    app.querySelector('[data-retry-translation]').focus()
+  }
   if (event.target.closest('[data-confirm-card]')) {
     errors = validateCard(card)
     if (!errors.length && saveCard()) {
