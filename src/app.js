@@ -297,12 +297,27 @@ function recording(member, episode) {
     ${episodeButton(member,'decline-recording',t('Decline recording','拒绝录音'),!enabled)}
     ${episodeButton(member,'record',t('Start demo recording','开始演示录音'),!enabled || !both)}</div>`}`
 }
+function publishing(member, episode) {
+  const review = episode.review
+  if (!review) return ''
+  const both = ['self', member.id].every(id => review.approvals[id] === true)
+  return `<h3>${t('Review the demo episode','审阅演示播客')} · v${review.version}</h3>
+    <blockquote>${esc(episode.topic.text)}<small>${t('Sample edit · transcript excerpt','示例剪辑 · 文字节选')}</small>
+    ${t('Let’s start with what a day in your life looks like.','我们先聊聊，你的一天是什么样？')}</blockquote>
+    <p>${['self', member.id].map(id => (id === 'self' ? 'A' : member.name) + ' · ' +
+      (review.approvals[id] === true ? t('Approved','已批准') : review.approvals[id] === false ?
+        t('Declined','已拒绝') : t('Pending','待确认'))).join(' / ')}</p>
+    <div class="actions">
+    ${episodeButton(member,'approve',t('Approve this version','批准此版本'))}
+    ${episodeButton(member,'reject',t('Decline publication','拒绝发布'))}
+    ${episodeButton(member,'publish',t('Publish demo','演示发布'),!both || !review.checked)}</div>`
+}
 function planning(member, episode) {
   const topic = episode.topic
   return `<h3>${t('Pick this episode’s topic together','共同确定本期话题')}</h3>
     ${topic ? `<p>${esc(topic.text)} · ${topic.confirmed ? t('Both agreed','双方已同意') : t('Proposed','已提议')}</p>` : ''}
     ${topic && !topic.confirmed && topic.proposer !== actor ? episodeButton(member,'confirm-topic',t('Confirm topic','确认话题')) : ''}
-    ${topic?.confirmed ? outline(member, episode) + booking(member, episode) + recording(member, episode) : episodeForm(member,'propose-topic',
+    ${topic?.confirmed ? outline(member, episode) + booking(member, episode) + recording(member, episode) + publishing(member, episode) : episodeForm(member,'propose-topic',
       `<label>${t('Episode topic','本期话题')}<input required maxlength="100" name="value"></label>`,
       t('Suggest topic','提议话题'))}`
 }

@@ -63,6 +63,12 @@ export function episodeAction(demo, member, actor, action, value) {
     if (action === 'decline-recording') episode.recordingConsent[actor] = false
     if (action === 'record' && ['self',member].every(id => episode.recordingConsent[id] === true)) {
       episode.recorded = true
+      episode.review = { version: 1, approvals: {} }
+    }
+  }
+  if (episode.review && !episode.review.published) {
+    if (action === 'approve' || action === 'reject') {
+      episode.review.approvals[actor] = action === 'approve'
     }
   }
 }
