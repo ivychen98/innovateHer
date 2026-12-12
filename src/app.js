@@ -1,4 +1,4 @@
-import { freshDemo, loadDemo, sendExchange, replyExchange } from './demo.js'
+import { freshDemo, loadDemo, sendExchange, replyExchange, inviteEpisode } from './demo.js'
 import { blankCard, validateCard } from './card.js'
 import { members, topics, regions, languages } from './data.js'
 const app = document.querySelector('#app')
@@ -112,7 +112,8 @@ function inboxItem(member) {
     ${memberCard(member)}<button class="primary" data-exchange-response="accepted" data-member="${member.id}">${t('Accept & share my card','接受并分享我的卡片')}</button>
     <button data-exchange-response="declined" data-member="${member.id}">${t('Not now','暂时不了')}</button>` : ''}
     ${actor === 'self' && exchange.status === 'pending' ? `<button data-exchange-response="withdrawn" data-member="${member.id}">${t('Withdraw invitation','撤回邀请')}</button>` : ''}
-    ${actor === 'self' && exchange.status === 'accepted' ? memberCard(member) : ''}</section>`
+    ${actor === 'self' && exchange.status === 'accepted' ?
+      memberCard(member) + `<button data-invite-episode="${member.id}">${t('Invite to co-create','邀请共创')}</button>` : ''}</section>`
 }
 let pendingMember
 let pendingAction
@@ -221,10 +222,22 @@ function captureCard(form) {
   card = { ...card, ...Object.fromEntries(values), topics: values.getAll('topics') }
 }
 
+function episodes() {
+  const entries = members.filter(member => demoState.episodes[member.id] && (actor === 'self' || actor === member.id))
+  return `<h1>${t('Demo episodes','演示播客')}</h1>${entries.length ?
+    entries.map(member => episodeCard(member, demoState.episodes[member.id])).join('') :
+    `<p>${t('Episode invitations appear after a card exchange.','交换卡片后可发出播客邀请。')}</p>`}`
+}
+function episodeCard(member, episode) {
+  return `<section class="panel"><h2>${esc(member.name)}</h2>
+    <p>${t('Co-creation invitation · pending','共创邀请 · 待回应')}</p></section>`
+}
+
 function render() {
   const [route = 'discover', id, step] = (location.hash.slice(1) || 'discover').split('/')
   const content = route === 'discover'
     ? discovery(id, step)
+    : route === 'episodes' ? episodes()
     : route === 'inbox' ? inbox()
     : route === 'card' ? (id === 'preview' ? cardPreview() : cardForm())
     : '<h1>' + t(...(pages[route] || ['Page not found', '找不到页面'])) + '</h1>'
@@ -253,6 +266,11 @@ function render() {
 app.addEventListener('click', event => {
   if (event.target.closest('[data-reset-demo]') && confirm(t('Reset invitations and episode progress?','重置邀请和播客进度？'))) {
     updateDemo(state => Object.assign(state, freshDemo()))
+  }
+  const invitation = event.target.closest('[data-invite-episode]')
+  if (invitation) {
+    updateDemo(state => inviteEpisode(state, invitation.dataset.inviteEpisode, actor))
+    if (!demoError) location.hash = 'episodes'
   }
   const reply = event.target.closest('[data-exchange-response]')
   if (reply) updateDemo(state => replyExchange(state, reply.dataset.member, actor, reply.dataset.exchangeResponse))

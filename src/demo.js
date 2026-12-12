@@ -17,3 +17,10 @@ export function replyExchange(demo, member, actor, status) {
   if ((actor === member && ['accepted','declined'].includes(status)) ||
       (actor === 'self' && status === 'withdrawn')) exchange.status = status
 }
+
+export function inviteEpisode(demo, member, actor) {
+  if (actor !== 'self' || demo.exchanges[member]?.status !== 'accepted') return
+  if (!demo.episodes[member] || demo.episodes[member].status === 'declined') {
+    demo.episodes[member] = { status: 'pending' }
+  }
+}
