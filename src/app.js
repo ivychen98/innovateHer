@@ -17,6 +17,10 @@ const t = (en, zh) => language === 'zh' ? zh : en
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]))
+const storage = {
+  getItem(key) { return localStorage.getItem(key) },
+  setItem(key, value) { return localStorage.setItem(key, value) },
+}
 const demo = () => t('Demo member', '演示成员')
 const tags = ids => '<div class="chips">' + ids.map(id =>
   '<span class="tag">' + t(...topics[id]) + '</span>').join('') + '</div>'
@@ -75,11 +79,11 @@ function results() {
     (!preferences.time || member.time === preferences.time) &&
     (!preferences.experience || member.experience === preferences.experience))
 }
-let demoState = loadDemo(localStorage)
+let demoState = loadDemo(storage)
 let actor = 'self'
 let demoError = false
 function updateDemo(change) {
-  const updated = structuredClone(demoState)
+  const updated = loadDemo(storage)
   change(updated)
   try {
     localStorage.setItem('uw-demo', JSON.stringify(updated))
@@ -94,8 +98,9 @@ const statuses = {
 }
 function inbox() {
   const items = members.filter(member => demoState.exchanges[member.id] && (actor === 'self' || actor === member.id))
-  return `<h1>${t('Demo inbox','演示收件箱')}</h1>${items.length || Object.keys(demoState.gifts).length ?
-    items.map(member => inboxItem(member)).join('') + giftInbox() : `<p>${t('No invitations yet.','暂无邀请。')}</p>`}`
+  const gifts = giftInbox()
+  return `<h1>${t('Demo inbox','演示收件箱')}</h1>${items.length || gifts ?
+    items.map(member => inboxItem(member)).join('') + gifts : `<p>${t('No invitations yet.','暂无邀请。')}</p>`}`
 }
 function giftInbox() {
   return members.filter(member => demoState.gifts[member.id] && (actor === 'self' || actor === member.id)).map(member =>
@@ -107,13 +112,13 @@ function inboxItem(member) {
   const exchange = demoState.exchanges[member.id]
   return `<section class="panel"><h2>${esc(member.name)}</h2>
     <p>${t(...statuses[exchange.status])}</p>
-    ${actor === member.id && ['pending','accepted'].includes(exchange.status) ? sharedCard(exchange.profile) : ''}
+    ${actor === member.id && ['pending','accepted'].includes(exchange.status) ? sharedCard(exchange.profile, exchange.status === 'accepted') : ''}
     ${actor === member.id && exchange.status === 'pending' ? `<p>${t('Your demo card will be shared with A.','你的演示卡片会分享给 A。')}</p>
     ${memberCard(member)}<button class="primary" data-exchange-response="accepted" data-member="${member.id}">${t('Accept & share my card','接受并分享我的卡片')}</button>
     <button data-exchange-response="declined" data-member="${member.id}">${t('Not now','暂时不了')}</button>` : ''}
     ${actor === 'self' && exchange.status === 'pending' ? `<button data-exchange-response="withdrawn" data-member="${member.id}">${t('Withdraw invitation','撤回邀请')}</button>` : ''}
     ${actor === 'self' && exchange.status === 'accepted' ?
-      memberCard(member) + `<button data-invite-episode="${member.id}">${t('Invite to co-create','邀请共创')}</button>` : ''}</section>`
+      memberCard(member) + `<p>${t('Availability','可用时间')} · ${t(...times[member.time])}</p><button data-invite-episode="${member.id}">${t('Invite to co-create','邀请共创')}</button>` : ''}</section>`
 }
 let pendingMember
 let pendingAction
@@ -183,15 +188,16 @@ const labels = {
   emailFormat: ['Enter a valid email address.','请输入有效邮箱。'],
   bioLength: ['Use at most 200 characters for your introduction.','自我介绍最多 200 个字符。'],
 }
-function sharedCard(profile) {
+function sharedCard(profile, includeAvailability = false) {
   return `<article class="partner"><h2>${esc(profile.name)}</h2>
     <p>${esc(profile.place)} · ${esc(profile.speech)}</p>${tags(profile.topics)}
     ${profile.bio ? `<blockquote><small>${t('Original','原文')} · ${languages[profile.lang]}</small>
-    <span lang="${profile.lang}">${esc(profile.bio)}</span></blockquote>` : ''}</article>`
+    <span lang="${profile.lang}">${esc(profile.bio)}</span></blockquote>` : ''}
+    ${includeAvailability && profile.availability ? `<p>${t('Availability','可用时间')} · ${esc(profile.availability)}</p>` : ''}</article>`
 }
 function cardPreview() {
   return `<h1>${t('How partners see you','伙伴看到的卡片')}</h1>
-    ${sharedCard(card)}<div class="actions"><a class="button" href="#card">${t('Edit','继续编辑')}</a>
+    ${sharedCard(card)}${card.availability ? `<p>${t('Visible after exchange','交换后可见')} · ${esc(card.availability)}</p>` : ''}<div class="actions"><a class="button" href="#card">${t('Edit','继续编辑')}</a>
     <button class="primary" data-confirm-card>${t('Confirm my card','确认卡片')}</button></div>`
 }
 function cardForm() {
@@ -327,6 +333,28 @@ function planning(member, episode) {
       t('Suggest topic','提议话题'))}`
 }
 
+function preserveFormValues() {
+  return Array.from(app.querySelectorAll('form')).map(form => {
+    const fields = Array.from(form.elements).filter(field => field.name && !['submit','button'].includes(field.type))
+    return { fields: fields.map(field => ({ name: field.name, value: field.value, checked: field.checked })),
+      details: form.closest('details')?.open }
+  })
+}
+function restoreFormValues(forms) {
+  Array.from(app.querySelectorAll('form')).forEach((form, index) => {
+    const previous = forms[index]
+    if (!previous) return
+    const fields = Array.from(form.elements).filter(field => field.name && !['submit','button'].includes(field.type))
+    fields.forEach((field, position) => {
+      const value = previous.fields[position]
+      if (value?.name !== field.name || (field.name === 'lang' && !savedLanguage)) return
+      if (field.type === 'checkbox') field.checked = value.checked
+      else field.value = value.value
+    })
+    if (previous.details) form.closest('details').open = true
+  })
+}
+
 let resourceFilters = {}
 const countries = {
   au: ['Australia','澳大利亚'], nz: ['New Zealand','新西兰'], us: ['United States','美国'], ca: ['Canada','加拿大'],
@@ -407,7 +435,8 @@ app.addEventListener('click', event => {
   }
   const sendGift = event.target.closest('[data-send-gift]')
   if (sendGift && actor === 'self' && confirmedCard) {
-    updateDemo(state => { state.gifts[sendGift.dataset.sendGift] ??= confirmedCard })
+    const { availability, ...gift } = confirmedCard
+    updateDemo(state => { state.gifts[sendGift.dataset.sendGift] ??= gift })
     if (!demoError) location.hash = 'inbox'
   }
   const startExchange = event.target.closest('[data-start-exchange]')
@@ -446,10 +475,14 @@ app.addEventListener('click', event => {
   }
   const option = event.target.closest('[data-language]')
   if (option) {
+    const forms = firstVisit ? [] : preserveFormValues()
     language = option.dataset.language
+    if (firstVisit && !card.name && !card.bio) card.lang = language
     firstVisit = false
     try { localStorage.setItem('uw-language', language) } catch {}
+    savedLanguage = language
     render()
+    restoreFormValues(forms)
   }
 })
 app.addEventListener('submit', event => {
@@ -498,5 +531,15 @@ app.addEventListener('change', event => {
     app.querySelector(`[data-filter="${filter}"]`).focus()
   }
 })
-window.addEventListener('hashchange', render)
+window.addEventListener('hashchange', () => {
+  render()
+  app.querySelector('main h1')?.setAttribute('tabindex','-1')
+  app.querySelector('main h1')?.focus()
+})
+window.addEventListener('storage', event => {
+  if (event.key === 'uw-demo') {
+    demoState = loadDemo(storage)
+    render()
+  }
+})
 render()
