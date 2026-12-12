@@ -244,8 +244,16 @@ function episodeCard(member, episode) {
   }
   return `<section class="panel"><h2>${esc(member.name)}</h2>${content}</section>`
 }
-function planning() {
-  return `<p>${t('Preparing your demo episode','开始筹备演示播客')}</p>`
+const episodeForm = (member, action, fields, button) =>
+  `<form data-episode-form="${action}" data-member="${member.id}">${fields}<button class="primary">${button}</button></form>`
+function planning(member, episode) {
+  const topic = episode.topic
+  return `<h3>${t('Pick this episode’s topic together','共同确定本期话题')}</h3>
+    ${topic ? `<p>${esc(topic.text)} · ${topic.confirmed ? t('Both agreed','双方已同意') : t('Proposed','已提议')}</p>` : ''}
+    ${topic && !topic.confirmed && topic.proposer !== actor ? episodeButton(member,'confirm-topic',t('Confirm topic','确认话题')) : ''}
+    ${topic?.confirmed ? '' : episodeForm(member,'propose-topic',
+      `<label>${t('Episode topic','本期话题')}<input required maxlength="100" name="value"></label>`,
+      t('Suggest topic','提议话题'))}`
 }
 
 function render() {
@@ -352,6 +360,12 @@ app.addEventListener('click', event => {
   }
 })
 app.addEventListener('submit', event => {
+  const episodeForm = event.target.dataset.episodeForm
+  if (episodeForm) {
+    event.preventDefault()
+    const value = new FormData(event.target).get('value')
+    updateDemo(state => episodeAction(state, event.target.dataset.member, actor, episodeForm, value))
+  }
   if (event.target.id === 'my-card') {
     event.preventDefault()
     captureCard(event.target)

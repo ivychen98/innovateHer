@@ -31,4 +31,11 @@ export function episodeAction(demo, member, actor, action, value) {
   if (episode.status === 'pending' && actor === member && ['accept', 'decline'].includes(action)) {
     episode.status = action === 'accept' ? 'planning' : 'declined'
   }
+  if (episode.status !== 'planning') return
+  if (action === 'propose-topic' && !episode.topic?.confirmed && value?.trim()) {
+    episode.topic = { text: value.trim(), proposer: actor, confirmed: false }
+  }
+  if (action === 'confirm-topic' && episode.topic && episode.topic.proposer !== actor) {
+    episode.topic.confirmed = true
+  }
 }
