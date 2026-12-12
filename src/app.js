@@ -78,6 +78,8 @@ function discovery(id) {
 let card = blankCard(language)
 let errors = []
 let cardNotice = ''
+let confirmedCard
+try { confirmedCard = JSON.parse(localStorage.getItem('uw-confirmed-card')) } catch {}
 try {
   const saved = JSON.parse(localStorage.getItem('uw-card'))
   if (saved) card = { ...card, ...saved }
@@ -108,12 +110,14 @@ function sharedCard(profile) {
 }
 function cardPreview() {
   return `<h1>${t('How partners see you','伙伴看到的卡片')}</h1>
-    ${sharedCard(card)}<div class="actions"><a class="button" href="#card">${t('Edit','继续编辑')}</a></div>`
+    ${sharedCard(card)}<div class="actions"><a class="button" href="#card">${t('Edit','继续编辑')}</a>
+    <button class="primary" data-confirm-card>${t('Confirm my card','确认卡片')}</button></div>`
 }
 function cardForm() {
   const field = (key, type = 'text') => `<label>${t(...labels[key])}
     <input name="${key}" type="${type}" value="${esc(card[key])}" ${errors.includes(key) ? 'aria-invalid="true"' : ''}></label>`
   return `<h1>${t('Your card','我的卡片')}</h1><section class="panel">
+    ${confirmedCard ? `<p class="badge">${t('Confirmed card available','已确认的卡片可供使用')}</p>` : ''}
     <p>${t('Demo only. Use a fictional email and details.', '仅供演示。请填写虚构邮箱及资料。')}</p>
     ${errors.length ? `<ul role="alert" class="error">${errors.map(key => `<li>${key.endsWith('Length') || key === 'emailFormat' ?
       t(...labels[key]) : t('Required: ','必填：') + t(...labels[key])}</li>`).join('')}</ul>` : ''}
@@ -161,6 +165,19 @@ function render() {
 }
 
 app.addEventListener('click', event => {
+  if (event.target.closest('[data-confirm-card]')) {
+    errors = validateCard(card)
+    if (!errors.length && saveCard()) {
+      const { name, place, speech, topics, bio, lang, availability } = card
+      const profile = { name, place, speech, topics, bio, lang, availability }
+      try {
+        localStorage.setItem('uw-confirmed-card', JSON.stringify(profile))
+        confirmedCard = profile
+      } catch { cardNotice = 'failed' }
+    }
+    location.hash = 'card'
+    render()
+  }
   if (event.target.closest('[data-clear]')) {
     topicFilter = ''
     regionFilter = ''
