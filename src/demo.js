@@ -43,4 +43,9 @@ export function episodeAction(demo, member, actor, action, value) {
     episode.outlines ??= {}
     episode.outlines[actor] = { text: value, submitted: action === 'submit-outline' }
   }
+  if (action === 'book' && actor === 'self' &&
+      !['pending','accepted'].includes(episode.booking?.status) &&
+      Number.isFinite(Date.parse(value.at)) && Date.parse(value.at) > Date.now() && value.language) {
+    episode.booking = { at: value.at, language: value.language, status: 'pending' }
+  }
 }

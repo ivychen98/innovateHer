@@ -257,12 +257,34 @@ function outline(member, episode) {
       <button value="save-outline">${t('Save outline draft','保存提纲草稿')}</button>
       <button value="submit-outline" class="primary">${t('Submit outline','提交提纲')}</button></form>`
 }
+function booking(member, episode) {
+  const request = episode.booking
+  const displayTime = (instant, zone) => new Intl.DateTimeFormat(t('en-AU','zh-CN'), {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: zone,
+  }).format(new Date(instant))
+  const displayPair = instant => 'A · ' + displayTime(instant,'Australia/Melbourne') + ' / ' +
+    member.name + ' · ' + displayTime(instant,member.zone)
+  const slots = [1, 2, 3].map(day => {
+    const date = new Date()
+    date.setUTCDate(date.getUTCDate() + day)
+    date.setUTCHours(9, 0, 0, 0)
+    return date.toISOString()
+  })
+  return `<h3>${t('Demo booking','演示预约')}</h3>
+    <p class="muted">A · Australia/Melbourne / ${esc(member.name)} · ${member.zone}</p>
+    ${request ? `<p>${displayPair(request.at)} · ${languages[request.language]} · ${t(...statuses[request.status])}</p>` : ''}
+    ${actor === 'self' && (!request || ['cancelled','declined'].includes(request.status)) ?
+      episodeForm(member,'book',`<label>${t('Time slot','时段')}<select name="at">${slots.map(instant =>
+      `<option value="${instant}">${displayPair(instant)}</option>`).join('')}</select></label>
+      <label>${t('Conversation language','对话语言')}<select name="language">${options(Object.fromEntries(
+      member.speech.map(id => [id,languages[id]])), '')}</select></label>`,t('Send demo booking request','发出演示预约请求')) : ''}`
+}
 function planning(member, episode) {
   const topic = episode.topic
   return `<h3>${t('Pick this episode’s topic together','共同确定本期话题')}</h3>
     ${topic ? `<p>${esc(topic.text)} · ${topic.confirmed ? t('Both agreed','双方已同意') : t('Proposed','已提议')}</p>` : ''}
     ${topic && !topic.confirmed && topic.proposer !== actor ? episodeButton(member,'confirm-topic',t('Confirm topic','确认话题')) : ''}
-    ${topic?.confirmed ? outline(member, episode) : episodeForm(member,'propose-topic',
+    ${topic?.confirmed ? outline(member, episode) + booking(member, episode) : episodeForm(member,'propose-topic',
       `<label>${t('Episode topic','本期话题')}<input required maxlength="100" name="value"></label>`,
       t('Suggest topic','提议话题'))}`
 }
@@ -374,7 +396,8 @@ app.addEventListener('submit', event => {
   const episodeForm = event.target.dataset.episodeForm
   if (episodeForm) {
     event.preventDefault()
-    const value = new FormData(event.target).get('value')
+    const values = new FormData(event.target)
+    const value = episodeForm === 'book' ? Object.fromEntries(values) : values.get('value')
     updateDemo(state => episodeAction(state, event.target.dataset.member, actor, event.submitter?.value || episodeForm, value))
   }
   if (event.target.id === 'my-card') {
