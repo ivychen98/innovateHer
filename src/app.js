@@ -1,4 +1,4 @@
-import { freshDemo, loadDemo, sendExchange, replyExchange, inviteEpisode } from './demo.js'
+import { freshDemo, loadDemo, sendExchange, replyExchange, inviteEpisode, episodeAction } from './demo.js'
 import { blankCard, validateCard } from './card.js'
 import { members, topics, regions, languages } from './data.js'
 const app = document.querySelector('#app')
@@ -228,9 +228,24 @@ function episodes() {
     entries.map(member => episodeCard(member, demoState.episodes[member.id])).join('') :
     `<p>${t('Episode invitations appear after a card exchange.','交换卡片后可发出播客邀请。')}</p>`}`
 }
+const episodeButton = (member, action, label, disabled = false) =>
+  `<button data-episode-action="${action}" data-member="${member.id}" ${disabled ? 'disabled' : ''}>${label}</button>`
 function episodeCard(member, episode) {
-  return `<section class="panel"><h2>${esc(member.name)}</h2>
-    <p>${t('Co-creation invitation · pending','共创邀请 · 待回应')}</p></section>`
+  let content
+  if (episode.status === 'pending') {
+    content = `<p>${t('Co-creation invitation · pending','共创邀请 · 待回应')}</p>` +
+      (actor === member.id ? `<div class="actions">
+      ${episodeButton(member,'accept',t('Yes, let’s plan','好，一起筹备'))}
+      ${episodeButton(member,'decline',t('Not now','暂时不了'))}</div>` : '')
+  } else if (episode.status === 'planning') {
+    content = planning(member, episode)
+  } else {
+    content = `<p>${t('Co-creation declined. You can keep browsing.','共创邀请已拒绝，可以继续浏览。')}</p>`
+  }
+  return `<section class="panel"><h2>${esc(member.name)}</h2>${content}</section>`
+}
+function planning() {
+  return `<p>${t('Preparing your demo episode','开始筹备演示播客')}</p>`
 }
 
 function render() {
@@ -266,6 +281,10 @@ function render() {
 app.addEventListener('click', event => {
   if (event.target.closest('[data-reset-demo]') && confirm(t('Reset invitations and episode progress?','重置邀请和播客进度？'))) {
     updateDemo(state => Object.assign(state, freshDemo()))
+  }
+  const episodeControl = event.target.closest('[data-episode-action]')
+  if (episodeControl) {
+    updateDemo(state => episodeAction(state, episodeControl.dataset.member, actor, episodeControl.dataset.episodeAction))
   }
   const invitation = event.target.closest('[data-invite-episode]')
   if (invitation) {

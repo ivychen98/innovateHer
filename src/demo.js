@@ -24,3 +24,11 @@ export function inviteEpisode(demo, member, actor) {
     demo.episodes[member] = { status: 'pending' }
   }
 }
+
+export function episodeAction(demo, member, actor, action, value) {
+  const episode = demo.episodes[member]
+  if (!episode || !['self', member].includes(actor)) return
+  if (episode.status === 'pending' && actor === member && ['accept', 'decline'].includes(action)) {
+    episode.status = action === 'accept' ? 'planning' : 'declined'
+  }
+}
