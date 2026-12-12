@@ -1,4 +1,4 @@
-import { freshDemo, loadDemo, sendExchange } from './demo.js'
+import { freshDemo, loadDemo, sendExchange, replyExchange } from './demo.js'
 import { blankCard, validateCard } from './card.js'
 import { members, topics, regions, languages } from './data.js'
 const app = document.querySelector('#app')
@@ -101,7 +101,10 @@ function inboxItem(member) {
   const exchange = demoState.exchanges[member.id]
   return `<section class="panel"><h2>${esc(member.name)}</h2>
     <p>${t(...statuses[exchange.status])}</p>
-    ${actor === member.id ? sharedCard(exchange.profile) : ''}</section>`
+    ${actor === member.id && ['pending','accepted'].includes(exchange.status) ? sharedCard(exchange.profile) : ''}
+    ${actor === member.id && exchange.status === 'pending' ? `<p>${t('Your demo card will be shared with A.','你的演示卡片会分享给 A。')}</p>
+    ${memberCard(member)}<button class="primary" data-exchange-response="accepted" data-member="${member.id}">${t('Accept & share my card','接受并分享我的卡片')}</button>` : ''}
+    ${actor === 'self' && exchange.status === 'accepted' ? memberCard(member) : ''}</section>`
 }
 let pendingMember
 let pendingAction
@@ -237,6 +240,8 @@ app.addEventListener('click', event => {
   if (event.target.closest('[data-reset-demo]') && confirm(t('Reset invitations and episode progress?','重置邀请和播客进度？'))) {
     updateDemo(state => Object.assign(state, freshDemo()))
   }
+  const reply = event.target.closest('[data-exchange-response]')
+  if (reply) updateDemo(state => replyExchange(state, reply.dataset.member, actor, reply.dataset.exchangeResponse))
   const send = event.target.closest('[data-send-exchange]')
   if (send && actor === 'self' && confirmedCard) {
     updateDemo(state => sendExchange(state, send.dataset.sendExchange, confirmedCard))
