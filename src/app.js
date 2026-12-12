@@ -1,3 +1,4 @@
+import { members, topics, regions, languages } from './data.js'
 const app = document.querySelector('#app')
 const pages = {
   discover: ['Discover', '发现'],
@@ -11,11 +12,39 @@ let language = savedLanguage === 'zh' ? 'zh' : 'en'
 let firstVisit = !['en', 'zh'].includes(savedLanguage)
 const t = (en, zh) => language === 'zh' ? zh : en
 
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[char]))
+const demo = () => t('Demo member', '演示成员')
+const tags = ids => '<div class="chips">' + ids.map(id =>
+  '<span class="tag">' + t(...topics[id]) + '</span>').join('') + '</div>'
+const memberCard = (member, detail = false) => `
+  <article class="partner"><div class="avatar" aria-hidden="true">${member.name[0]}</div>
+  <span class="badge">${demo()}</span><h${detail ? 1 : 3}>${esc(member.name)}</h${detail ? 1 : 3}>
+  <p>${t(...member.place)}</p><small>${t('Speaks', '口语')} · ${member.speech.map(id => languages[id]).join(' · ')}</small>
+  ${tags(member.topics)}
+  <blockquote><small>${t('Original', '原文')} · ${languages[member.lang]}</small>
+  <span lang="${member.lang}">${esc(member.bio)}</span></blockquote>
+  ${detail ? '' : `<div class="actions"><a class="button" href="#discover/${member.id}">${t('View card', '查看卡片')}</a></div>`}</article>
+`
+
+function discovery(id) {
+  if (id) {
+    const member = members.find(candidate => candidate.id === id)
+    return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>` +
+      (member ? memberCard(member, true) : `<h1>${t('Card unavailable', '卡片暂不可用')}</h1>`)
+  }
+  return `<section class="hero"><h1>${t('Find someone to talk with.', '找一个可以聊聊的人。')}</h1>
+    <p>${t('Meet women across regions and find a partner to co-create a podcast.', '认识来自不同地区的女性，找一位可以一起制作播客的伙伴。')}</p></section>
+    <h2>${t('Recommended for you', '为你推荐')}</h2>
+    <p class="muted">${t('Browse demo cards before creating your own.', '可以先浏览演示成员，再填写自己的卡片。')}</p>
+    <div class="grid">${members.map(member => memberCard(member)).join('')}</div>`
+}
+
 function render() {
-  const route = location.hash.slice(1).split('/')[0] || 'discover'
+  const [route = 'discover', id] = (location.hash.slice(1) || 'discover').split('/')
   const content = route === 'discover'
-    ? `<section class="hero"><h1>${t('Find someone to talk with.', '找一个可以聊聊的人。')}</h1>
-      <p>${t('Meet women across regions and find a partner to co-create a podcast.', '认识来自不同地区的女性，找一位可以一起制作播客的伙伴。')}</p></section>`
+    ? discovery(id)
     : '<h1>' + t(...(pages[route] || ['Page not found', '找不到页面'])) + '</h1>'
   document.documentElement.lang = language === 'zh' ? 'zh-Hans' : 'en'
   app.innerHTML = `
