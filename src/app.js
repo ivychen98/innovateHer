@@ -246,12 +246,20 @@ function episodeCard(member, episode) {
 }
 const episodeForm = (member, action, fields, button) =>
   `<form data-episode-form="${action}" data-member="${member.id}">${fields}<button class="primary">${button}</button></form>`
+const outlinePrompt = () => t('What does a day in your life look like?','你的一天是什么样？')
+function outline(member, episode) {
+  const draft = episode.outlines?.[actor]
+  return `<h3>${t('Episode outline','本期提纲')}</h3>
+    ${episodeForm(member,'save-outline',
+      `<label>${outlinePrompt()}<textarea name="value" maxlength="2400">${esc(draft?.text)}</textarea></label>`,
+      t('Save outline draft','保存提纲草稿'))}`
+}
 function planning(member, episode) {
   const topic = episode.topic
   return `<h3>${t('Pick this episode’s topic together','共同确定本期话题')}</h3>
     ${topic ? `<p>${esc(topic.text)} · ${topic.confirmed ? t('Both agreed','双方已同意') : t('Proposed','已提议')}</p>` : ''}
     ${topic && !topic.confirmed && topic.proposer !== actor ? episodeButton(member,'confirm-topic',t('Confirm topic','确认话题')) : ''}
-    ${topic?.confirmed ? '' : episodeForm(member,'propose-topic',
+    ${topic?.confirmed ? outline(member, episode) : episodeForm(member,'propose-topic',
       `<label>${t('Episode topic','本期话题')}<input required maxlength="100" name="value"></label>`,
       t('Suggest topic','提议话题'))}`
 }

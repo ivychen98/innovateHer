@@ -38,4 +38,9 @@ export function episodeAction(demo, member, actor, action, value) {
   if (action === 'confirm-topic' && episode.topic && episode.topic.proposer !== actor) {
     episode.topic.confirmed = true
   }
+  if (!episode.topic?.confirmed) return
+  if (action === 'save-outline') {
+    episode.outlines ??= {}
+    episode.outlines[actor] = { text: value, submitted: false }
+  }
 }
