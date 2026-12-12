@@ -52,11 +52,14 @@ function discovery(id) {
     return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>` +
       (member ? memberCard(member, true) : `<h1>${t('Card unavailable', '卡片暂不可用')}</h1>`)
   }
+  const matches = results()
   return `<section class="hero"><h1>${t('Find someone to talk with.', '找一个可以聊聊的人。')}</h1>
     <p>${t('Meet women across regions and find a partner to co-create a podcast.', '认识来自不同地区的女性，找一位可以一起制作播客的伙伴。')}</p></section>
     ${filters()}<h2>${t('Recommended for you', '为你推荐')}</h2>
     <p class="muted">${t('Browse demo cards before creating your own.', '可以先浏览演示成员，再填写自己的卡片。')}</p>
-    <div class="grid">${results().map(member => memberCard(member)).join('')}</div>`
+    <div class="grid">${matches.length ? matches.map(member => memberCard(member)).join('') :
+      `<section class="panel"><h3>${t('No partners match yet', '暂时没有符合偏好的伙伴')}</h3>
+      <button data-clear>${t('Clear filters', '清除筛选')}</button></section>`}</div>`
 }
 
 function render() {
@@ -82,6 +85,12 @@ function render() {
 }
 
 app.addEventListener('click', event => {
+  if (event.target.closest('[data-clear]')) {
+    topicFilter = ''
+    regionFilter = ''
+    render()
+    app.querySelector('[data-filter="topic"]').focus()
+  }
   const option = event.target.closest('[data-language]')
   if (option) {
     language = option.dataset.language
