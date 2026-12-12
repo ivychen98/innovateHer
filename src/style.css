@@ -42,3 +42,7 @@ dialog::backdrop{background:#28232055}
 .error{color:#8d271f}
 .stepper{display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none}
 @media(max-width:600px){.bar,main,footer{width:calc(100% - 24px)}.bar nav{order:3;width:100%} nav a{padding:5px 7px}main{padding-top:20px}}
+.stepper{margin:12px 0 22px}
+.stepper [aria-current=step]{background:var(--accent);color:white}
+fieldset{border:1px solid var(--line);border-radius:12px;margin:10px 0}
+.partner p,.panel p{overflow-wrap:anywhere}

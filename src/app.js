@@ -323,9 +323,21 @@ function publishing(member, episode) {
     ${episodeButton(member,'review', review.checked ? t('Demo review passed','演示审核已通过') : t('Run demo review','执行演示审核'),!both || review.checked)}
     ${episodeButton(member,'publish',t('Publish demo','演示发布'),!both || !review.checked)}</div>`
 }
+function episodeProgress(member, episode) {
+  const stage = episode.review?.published ? 7 : episode.recorded ? 6 :
+    episode.booking?.status === 'accepted' && readyToRecord(episode, member.id) ? 5 :
+    ['accepted','pending'].includes(episode.booking?.status) ? 4 : episode.topic?.confirmed ? 3 : 2
+  const steps = [
+    t('Cards exchanged','已交换卡片'), t('Agree to co-create','确认共创'), t('Pick a topic','共同选题'),
+    t('Write outlines','准备提纲'), t('Book a time','预约'), t('Agree to record','确认录音'),
+    t('Review & approve','审阅与批准'), t('Demo publication','演示发布'),
+  ]
+  return `<ol class="stepper" aria-label="${t('Episode progress','播客进度')}">${steps.map((label,i) =>
+    `<li class="tag" ${i === stage ? 'aria-current="step"' : ''}>${label}</li>`).join('')}</ol>`
+}
 function planning(member, episode) {
   const topic = episode.topic
-  return `<h3>${t('Pick this episode’s topic together','共同确定本期话题')}</h3>
+  return `${episodeProgress(member, episode)}<h3>${t('Pick this episode’s topic together','共同确定本期话题')}</h3>
     ${topic ? `<p>${esc(topic.text)} · ${topic.confirmed ? t('Both agreed','双方已同意') : t('Proposed','已提议')}</p>` : ''}
     ${topic && !topic.confirmed && topic.proposer !== actor ? episodeButton(member,'confirm-topic',t('Confirm topic','确认话题')) : ''}
     ${topic?.confirmed ? outline(member, episode) + booking(member, episode) + recording(member, episode) + publishing(member, episode) : episodeForm(member,'propose-topic',
@@ -390,12 +402,14 @@ function render() {
     <header><div class="bar"><a class="brand" href="#discover">Unburwomen</a>
     <nav aria-label="${t('Main navigation', '主导航')}">${Object.entries(pages).map(([id,label]) =>
       '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><button data-language="${t('zh', 'en')}" lang="${t('zh-Hans', 'en')}">${t('简体中文', 'English')}</button></div></header>
-    <main id="main"><aside class="panel actions" aria-label="${t('Demo controls','演示控制')}">
+    <main id="main">${route !== 'discover' ? `<aside class="panel actions" aria-label="${t('Demo controls','演示控制')}">
     <span class="badge">${t('Local demo','本地演示')}</span>
     <label>${t('Act as','当前身份')} <select data-actor>${options({ self: ['A · You','A · 你'], ...Object.fromEntries(members.map(member => [member.id, 'B · ' + member.name])) },actor)}</select></label>
     <a class="button" href="#inbox">${t('Inbox','收件箱')}</a>
-    <button data-reset-demo>${t('Reset demo activity','重置演示活动')}</button></aside>
-    ${demoError ? `<p role="alert">${t('Could not save. Try again.','保存失败，请重试。')}</p>` : ''}${content}</main><footer>Unburwomen</footer>
+    <button data-reset-demo>${t('Reset demo activity','重置演示活动')}</button></aside>` : ''}
+    ${demoError ? `<p role="alert">${t('Could not save. Try again.','保存失败，请重试。')}</p>` : ''}${content}</main><footer><div class="section-head"><strong>Unburwomen</strong>
+    <a href="#support">${t('Support resources','支持资源')}</a></div>
+    <small>${t('A place to meet and talk. For counselling or urgent help, reach a local service.','这里提供认识伙伴与交流的空间。如需咨询或紧急援助，请联系当地服务。')}</small></footer>
     <dialog aria-labelledby="language-title"><h2 id="language-title">Choose your language · 选择界面语言</h2>
     <div class="actions"><button data-language="en" lang="en">English</button>
     <button data-language="zh" lang="zh-Hans">简体中文</button></div></dialog>
