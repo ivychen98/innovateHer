@@ -1,3 +1,4 @@
+import { blankCard, validateCard } from './card.js'
 import { members, topics, regions, languages } from './data.js'
 const app = document.querySelector('#app')
 const pages = {
@@ -74,10 +75,46 @@ function discovery(id) {
       <button data-clear>${t('Clear filters', '清除筛选')}</button></section>`}</div>`
 }
 
+let card = blankCard(language)
+let errors = []
+const labels = {
+  name: ['Name or nickname','昵称'], place: ['Region','地区'], speech: ['Languages I speak','口语'],
+  gender: ['Gender','性别'], email: ['Email','邮箱'], bio: ['A few words about me','自我介绍'],
+  availability: ['When I’m usually free','通常空闲的时间'],
+  nameLength: ['Use at most 30 characters for your nickname.','昵称最多 30 个字符。'],
+  emailFormat: ['Enter a valid email address.','请输入有效邮箱。'],
+  bioLength: ['Use at most 200 characters for your introduction.','自我介绍最多 200 个字符。'],
+}
+function cardForm() {
+  const field = (key, type = 'text') => `<label>${t(...labels[key])}
+    <input name="${key}" type="${type}" value="${esc(card[key])}" ${errors.includes(key) ? 'aria-invalid="true"' : ''}></label>`
+  return `<h1>${t('Your card','我的卡片')}</h1><section class="panel">
+    <p>${t('Demo only. Use a fictional email and details.', '仅供演示。请填写虚构邮箱及资料。')}</p>
+    ${errors.length ? `<ul role="alert" class="error">${errors.map(key => `<li>${key.endsWith('Length') || key === 'emailFormat' ?
+      t(...labels[key]) : t('Required: ','必填：') + t(...labels[key])}</li>`).join('')}</ul>` : ''}
+    <form id="my-card" novalidate>
+    <div class="grid">${field('name')}${field('place')}${field('speech')}
+    <label>${t(...labels.gender)}<select name="gender"><option value="">${t('Choose','请选择')}</option>
+    ${options({ woman: ['Woman','女性'], trans: ['Trans woman','跨性别女性'], identity: ['I identify as a woman','我认同为女性'] },card.gender)}</select></label>
+    ${field('email','email')}</div>
+    <fieldset><legend>${t('Topics · optional','话题 · 选填')}</legend><div class="chips">
+    ${Object.entries(topics).map(([key,label]) => `<label><input type="checkbox" name="topics" value="${key}" ${card.topics.includes(key) ? 'checked' : ''}> ${t(...label)}</label>`).join('')}</div></fieldset>
+    <label>${t(...labels.bio)}<textarea name="bio">${esc(card.bio)}</textarea></label>
+    <label>${t('Original language','原文语言')}<select name="lang">${options(languages,card.lang)}</select></label>
+    ${field('availability')}
+    <button class="primary">${t('Check my card','检查卡片')}</button></form></section>`
+}
+
+function captureCard(form) {
+  const values = new FormData(form)
+  card = { ...card, ...Object.fromEntries(values), topics: values.getAll('topics') }
+}
+
 function render() {
   const [route = 'discover', id] = (location.hash.slice(1) || 'discover').split('/')
   const content = route === 'discover'
     ? discovery(id)
+    : route === 'card' ? cardForm()
     : '<h1>' + t(...(pages[route] || ['Page not found', '找不到页面'])) + '</h1>'
   document.documentElement.lang = language === 'zh' ? 'zh-Hans' : 'en'
   app.innerHTML = `
@@ -113,12 +150,21 @@ app.addEventListener('click', event => {
   }
 })
 app.addEventListener('submit', event => {
+  if (event.target.id === 'my-card') {
+    event.preventDefault()
+    captureCard(event.target)
+    errors = validateCard(card)
+    render()
+  }
   if (event.target.id === 'preferences') {
     event.preventDefault()
     preferences = Object.fromEntries(new FormData(event.target))
     render()
     app.querySelector('#results-title').focus()
   }
+})
+app.addEventListener('input', event => {
+  if (event.target.form?.id === 'my-card') captureCard(event.target.form)
 })
 app.addEventListener('change', event => {
   const filter = event.target.dataset.filter
