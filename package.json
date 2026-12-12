@@ -1,0 +1,12 @@
+{
+  "name": "unburwomen",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts.mjs dev",
+    "build": "node scripts.mjs build",
+    "preview": "node scripts.mjs preview",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=22" }
+}
