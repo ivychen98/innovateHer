@@ -103,7 +103,8 @@ function inboxItem(member) {
     <p>${t(...statuses[exchange.status])}</p>
     ${actor === member.id && ['pending','accepted'].includes(exchange.status) ? sharedCard(exchange.profile) : ''}
     ${actor === member.id && exchange.status === 'pending' ? `<p>${t('Your demo card will be shared with A.','你的演示卡片会分享给 A。')}</p>
-    ${memberCard(member)}<button class="primary" data-exchange-response="accepted" data-member="${member.id}">${t('Accept & share my card','接受并分享我的卡片')}</button>` : ''}
+    ${memberCard(member)}<button class="primary" data-exchange-response="accepted" data-member="${member.id}">${t('Accept & share my card','接受并分享我的卡片')}</button>
+    <button data-exchange-response="declined" data-member="${member.id}">${t('Not now','暂时不了')}</button>` : ''}
     ${actor === 'self' && exchange.status === 'accepted' ? memberCard(member) : ''}</section>`
 }
 let pendingMember
