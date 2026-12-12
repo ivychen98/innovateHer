@@ -1,4 +1,4 @@
-import { freshDemo, loadDemo, sendExchange, replyExchange, inviteEpisode, episodeAction } from './demo.js'
+import { freshDemo, loadDemo, sendExchange, replyExchange, inviteEpisode, episodeAction, readyToRecord } from './demo.js'
 import { blankCard, validateCard } from './card.js'
 import { members, topics, regions, languages } from './data.js'
 const app = document.querySelector('#app')
@@ -283,12 +283,26 @@ function booking(member, episode) {
       <label>${t('Conversation language','对话语言')}<select name="language">${options(Object.fromEntries(
       member.speech.map(id => [id,languages[id]])), '')}</select></label>`,t('Send demo booking request','发出演示预约请求')) : ''}`
 }
+function recording(member, episode) {
+  const enabled = readyToRecord(episode, member.id)
+  const choices = episode.recordingConsent || {}
+  const both = ['self', member.id].every(id => choices[id] === true)
+  return `<h3>${t('Demo recording','演示录音')}</h3>
+    ${episode.recorded ? `<p>${t('Demo recording complete. No microphone was used.','演示录音已完成，未使用麦克风。')}</p>` :
+    `<p>${enabled ? ['self', member.id].map(id => (id === 'self' ? 'A' : member.name) + ' · ' +
+      (choices[id] === true ? t('Agreed','已同意') : choices[id] === false ? t('Declined','已拒绝') : t('Pending','待确认'))).join(' / ') :
+      t('Confirm a time and submit both outlines first.','请先确认预约并提交双方提纲。')}</p>
+    <div class="actions">
+    ${episodeButton(member,'accept-recording',t('Agree to demo recording','同意演示录音'),!enabled)}
+    ${episodeButton(member,'decline-recording',t('Decline recording','拒绝录音'),!enabled)}
+    ${episodeButton(member,'record',t('Start demo recording','开始演示录音'),!enabled || !both)}</div>`}`
+}
 function planning(member, episode) {
   const topic = episode.topic
   return `<h3>${t('Pick this episode’s topic together','共同确定本期话题')}</h3>
     ${topic ? `<p>${esc(topic.text)} · ${topic.confirmed ? t('Both agreed','双方已同意') : t('Proposed','已提议')}</p>` : ''}
     ${topic && !topic.confirmed && topic.proposer !== actor ? episodeButton(member,'confirm-topic',t('Confirm topic','确认话题')) : ''}
-    ${topic?.confirmed ? outline(member, episode) + booking(member, episode) : episodeForm(member,'propose-topic',
+    ${topic?.confirmed ? outline(member, episode) + booking(member, episode) + recording(member, episode) : episodeForm(member,'propose-topic',
       `<label>${t('Episode topic','本期话题')}<input required maxlength="100" name="value"></label>`,
       t('Suggest topic','提议话题'))}`
 }

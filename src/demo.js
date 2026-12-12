@@ -42,6 +42,7 @@ export function episodeAction(demo, member, actor, action, value) {
   if (['save-outline', 'submit-outline'].includes(action) && (action === 'save-outline' || value?.trim())) {
     episode.outlines ??= {}
     episode.outlines[actor] = { text: value, submitted: action === 'submit-outline' }
+    delete episode.recordingConsent
   }
   if (action === 'book' && actor === 'self' &&
       !['pending','accepted'].includes(episode.booking?.status) &&
@@ -56,4 +57,17 @@ export function episodeAction(demo, member, actor, action, value) {
     episode.booking.status = 'cancelled'
     delete episode.recordingConsent
   }
+  if (readyToRecord(episode, member) && !episode.recorded) {
+    episode.recordingConsent ??= {}
+    if (action === 'accept-recording') episode.recordingConsent[actor] = true
+    if (action === 'decline-recording') episode.recordingConsent[actor] = false
+    if (action === 'record' && ['self',member].every(id => episode.recordingConsent[id] === true)) {
+      episode.recorded = true
+    }
+  }
+}
+
+export function readyToRecord(episode, member) {
+  return episode.booking?.status === 'accepted' &&
+    ['self', member].every(id => episode.outlines?.[id]?.submitted)
 }
