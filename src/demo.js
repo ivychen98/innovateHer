@@ -52,4 +52,8 @@ export function episodeAction(demo, member, actor, action, value) {
     if (action === 'accept-booking') episode.booking.status = 'accepted'
     if (action === 'decline-booking') episode.booking.status = 'declined'
   }
+  if (action === 'cancel-booking' && episode.booking?.status === 'accepted') {
+    episode.booking.status = 'cancelled'
+    delete episode.recordingConsent
+  }
 }

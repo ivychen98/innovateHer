@@ -276,6 +276,7 @@ function booking(member, episode) {
     ${actor === member.id && request?.status === 'pending' ? `<div class="actions">
       ${episodeButton(member,'accept-booking',t('Accept time','接受时段'))}
       ${episodeButton(member,'decline-booking',t('Decline time','拒绝时段'))}</div>` : ''}
+    ${request?.status === 'accepted' ? episodeButton(member,'cancel-booking',t('Cancel demo booking','取消演示预约')) : ''}
     ${actor === 'self' && (!request || ['cancelled','declined'].includes(request.status)) ?
       episodeForm(member,'book',`<label>${t('Time slot','时段')}<select name="at">${slots.map(instant =>
       `<option value="${instant}">${displayPair(instant)}</option>`).join('')}</select></label>
