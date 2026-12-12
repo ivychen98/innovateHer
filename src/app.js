@@ -327,11 +327,33 @@ function planning(member, episode) {
       t('Suggest topic','提议话题'))}`
 }
 
+let resourceFilters = {}
+const countries = {
+  au: ['Australia','澳大利亚'], nz: ['New Zealand','新西兰'], us: ['United States','美国'], ca: ['Canada','加拿大'],
+  mx: ['Mexico','墨西哥'], br: ['Brazil','巴西'], cn: ['China','中国'], in: ['India','印度'], jp: ['Japan','日本'],
+  kr: ['South Korea','韩国'], id: ['Indonesia','印度尼西亚'], sg: ['Singapore','新加坡'], th: ['Thailand','泰国'],
+  vn: ['Vietnam','越南'], za: ['South Africa','南非'], ke: ['Kenya','肯尼亚'], ng: ['Nigeria','尼日利亚'],
+  gb: ['United Kingdom','英国'], fr: ['France','法国'], de: ['Germany','德国'], es: ['Spain','西班牙'],
+}
+const resourceTypes = { community: ['Community','社群'], selfHelp: ['Self-help','自助'],
+  professional: ['Professional','专业服务'], situations: ['Specific situations','特定处境'] }
+function support() {
+  return `<section class="hero"><h1>${t('Support near you','查找地区支持资源')}</h1>
+    <p>${t('Choose the area, language and type of support you want to explore.','自主选择想查找的地区、语言与资源类型。')}</p></section>
+    <section class="panel"><div class="grid">
+    ${[['region', t('Region','地区'),countries],['language',t('Language','语言'),languages],['type',t('Type','类型'),resourceTypes]].map(([key,label,items]) =>
+      `<label>${label}<select data-resource="${key}"><option value="">${t('Any','不限')}</option>
+      ${options(items,resourceFilters[key])}</select></label>`).join('')}</div></section>
+    <section class="panel" role="status"><h2>${t('Nothing verified here yet','此筛选范围内暂无已核验资源')}</h2>
+    <p>${t('The demo directory currently has no verified listings. You can try other filters.','演示目录目前没有已核验条目，可以更换筛选。')}</p></section>`
+}
+
 function render() {
   const [route = 'discover', id, step] = (location.hash.slice(1) || 'discover').split('/')
   const content = route === 'discover'
     ? discovery(id, step)
     : route === 'episodes' ? episodes()
+    : route === 'support' ? support()
     : route === 'inbox' ? inbox()
     : route === 'card' ? (id === 'preview' ? cardPreview() : cardForm())
     : '<h1>' + t(...(pages[route] || ['Page not found', '找不到页面'])) + '</h1>'
@@ -461,6 +483,12 @@ app.addEventListener('change', event => {
     actor = event.target.value
     render()
     app.querySelector('[data-actor]').focus()
+  }
+  const resource = event.target.dataset.resource
+  if (resource) {
+    resourceFilters[resource] = event.target.value
+    render()
+    app.querySelector(`[data-resource="${resource}"]`).focus()
   }
   const filter = event.target.dataset.filter
   if (filter) {
