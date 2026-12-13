@@ -53,6 +53,7 @@ Drafts and activity are stored in the current browser. Reset the walkthrough fro
 - **Inbox** in the header lists every member you have a request, invitation or episode with, and marks the ones that need your reply. Pages update every few seconds.
 - A member who sent you a request can be opened by you even if she is not shown in Discover. Availability appears only after the exchange is accepted.
 - Judges can try it by creating an account, confirming a card and opening Ivy's card in Discover.
+- To show the member journey again from the first step, sign up with a new email each time. A new account has no history with Ivy, so the flow starts fresh; nothing needs to be deleted, and Ivy's card and earlier pairs stay as they are. (Deleting a user in Supabase permanently removes her card, pairs, outlines and bookings, so keep that for cleaning up test accounts you no longer need.)
 
 ### Run the demo
 
