@@ -19,8 +19,10 @@ async function request(path, payload, token) {
   if (token) headers.Authorization = 'Bearer ' + token
   const response = await fetch(url + path, { method: 'POST', headers, body: JSON.stringify(payload) })
   if (!response.ok) {
-    const error = new Error('Supabase request failed')
+    const body = await response.json().catch(() => ({}))
+    const error = new Error(body.message || body.msg || 'Supabase request failed')
     error.status = response.status
+    error.code = body.code || body.error_code || body.error || ''
     throw error
   }
   return response.status === 204 ? null : response.json()
@@ -34,6 +36,7 @@ export function liveClient() {
       access_token: result.access_token,
       refresh_token: result.refresh_token,
       expires_at: result.expires_at || Math.floor(Date.now() / 1000) + result.expires_in,
+      email: result.user?.email || session?.email || '',
     }
     store.set(session)
   }
@@ -52,6 +55,7 @@ export function liveClient() {
   }
   return {
     get signedIn() { return Boolean(session) },
+    get email() { return session?.email || '' },
     async signIn(email, password) {
       remember(await request('/auth/v1/token?grant_type=password', { email, password }))
     },

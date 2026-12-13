@@ -155,7 +155,9 @@ function discovery(id, step) {
   }
   const matches = results()
   return `<section class="hero"><h1>${t('Find someone to talk with.', '找一个可以聊聊的人。')}</h1>
-    <p>${t('Meet women across regions and find a partner to co-create a podcast.', '认识来自不同地区的女性，找一位可以一起制作播客的伙伴。')}</p></section>
+    <p>${t('Meet women across regions and find a partner to co-create a podcast.', '认识来自不同地区的女性，找一位可以一起制作播客的伙伴。')}</p>
+    <div class="actions"><a class="button primary" href="#live">${t('Try the two-account demo','体验双账号演示')}</a>
+    <small>${t('Two real test accounts go from an exchange request to starting co-creation.','两个真实测试账号从交换请求走到开始共创。')}</small></div></section>
     ${filters()}<h2 id="results-title" tabindex="-1">${t('Recommended for you', '为你推荐')}</h2>
     <p class="muted">${t('Browse demo cards before creating your own.', '可以先浏览演示成员，再填写自己的卡片。')}</p>
     <div class="grid">${matches.length ? matches.map(member => memberCard(member)).join('') :

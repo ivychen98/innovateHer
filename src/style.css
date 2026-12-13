@@ -46,3 +46,15 @@ dialog::backdrop{background:#28232055}
 .stepper [aria-current=step]{background:var(--accent);color:white}
 fieldset{border:1px solid var(--line);border-radius:12px;margin:10px 0}
 .partner p,.panel p{overflow-wrap:anywhere}
+.live-hero .badge{background:#fff8;margin-bottom:10px}
+.live-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.live-bar small{margin:0}
+.live-sync{flex-basis:100%}
+.live-steps li{padding:4px 10px;border-radius:999px;background:#f3e4da;font-size:.86rem}
+.live-steps li.done{background:#e3ecdf}
+.next{background:var(--paper);border:1px solid var(--accent);border-radius:14px;padding:10px 14px}
+.topic{background:#f8f1e9;border-radius:12px;padding:10px 12px}
+.topic small{margin:4px 0 0}
+#live-topic input{width:100%}
+.badge.started{background:#dcebd6;font-size:1rem;padding:6px 14px;font-weight:650}
+@media(max-width:600px){.panel .actions button,.panel .actions .button,#live-login button,#live-topic button{flex:1 1 100%;min-height:44px}.live-steps li{font-size:.8rem}}
