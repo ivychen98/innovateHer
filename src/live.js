@@ -227,7 +227,9 @@ export function liveDemo(root, { t, escape, render, api = liveClient(), pair = n
     const ep = state.ep
     if (!browser || ep.booking?.status !== 'accepted' || !ep.mySubmitted || !ep.partnerSubmitted) return ''
     // The demo uses its own room functions; A and B are fixed test accounts.
-    const roomApi = pair ? api : { room: (_, action) => api.demoRoom(action), roomSend: (_, kind, payload) => api.demoRoomSend(kind, payload), roomPoll: (_, after) => api.demoRoomPoll(after) }
+    const roomApi = pair ? api : { room: (_, action) => api.demoRoom(action), roomSend: (_, kind, payload) => api.demoRoomSend(kind, payload), roomPoll: (_, after) => api.demoRoomPoll(after),
+      release: (...args) => api.release(...args), uploadRecording: blob => api.uploadRecording(blob),
+      reviewAudio: path => api.reviewAudio(path) }
     room ??= recordingRoom({ root, t, escape, api: roomApi, partner: pair ? pair.id : 'demo', name: pair ? (state?.partner?.nickname || pair.name) : partner(), redraw, active: onLive })
     return room.view()
   }

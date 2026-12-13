@@ -22,6 +22,18 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
   let startedAt = 0
   let elapsed = 0
   let download = null
+  let review = null
+  let reviewError = false
+  let keepPrivate = false
+  let reviewAudio = null
+  let stagedPath = null
+  function setReview(next) {
+    if (review?.version !== next.version && reviewAudio) {
+      env.URL.revokeObjectURL(reviewAudio)
+      reviewAudio = null
+    }
+    review = next
+  }
   let graph = null
   let loop = null
   let tick = null
@@ -36,6 +48,7 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
   async function read() {
     if (reading) return
     reading = true
+    const before = JSON.stringify([info?.open, info?.myConsent, info?.partnerConsent, roomError, review, reviewError])
     lastRead = Date.now()
     try {
       const next = await api.room(partner)
@@ -44,11 +57,15 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
       roomError = ''
       if (withdrew && ['on', 'paused'].includes(rec)) finishRecording()
       if (!info.open && call !== 'idle') leave(false)
+      if (info.open && api.release) {
+        try { setReview(await api.release(partner)); reviewError = false }
+        catch { reviewError = true }
+      }
     } catch (failure) {
       roomError = failure?.code === 'PGRST202' ? 'migration' : 'unavailable'
       if (call !== 'idle') await leave(false)
     } finally { reading = false }
-    draw()
+    if (before !== JSON.stringify([info?.open, info?.myConsent, info?.partnerConsent, roomError, review, reviewError])) draw()
   }
 
   async function job(work) {
@@ -247,6 +264,8 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
     const { destination } = mix()
     if (download) env.URL.revokeObjectURL(download.url)
     download = null
+    keepPrivate = false
+    stagedPath = null
     chunks = []
     elapsed = 0
     const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(kind => env.MediaRecorder.isTypeSupported?.(kind)) || ''
@@ -255,7 +274,7 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
     recorder.addEventListener('stop', () => {
       const blob = new env.Blob(chunks, { type: recorder?.mimeType || 'audio/webm' })
       const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')
-      download = { url: env.URL.createObjectURL(blob), name: `unburwomen-${stamp}.${/mp4/.test(blob.type) ? 'm4a' : 'webm'}`, size: blob.size }
+      download = { url: env.URL.createObjectURL(blob), name: `unburwomen-${stamp}.${/mp4/.test(blob.type) ? 'm4a' : 'webm'}`, size: blob.size, blob }
       recorder = null
       draw()
     })
@@ -282,6 +301,26 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
     if (!control || !active()) return
     const action = control.dataset.roomAction
     if (['agree', 'decline', 'withdraw'].includes(action)) return job(async () => { info = await api.room(partner, action); if (action !== 'agree' && ['on', 'paused'].includes(rec)) finishRecording() })
+    if (action === 'private') return job(async () => {
+      keepPrivate = true
+      if (review?.version && !review.published) setReview(await api.release(partner, 'private', review.version))
+    })
+    if (action === 'review-upload') return job(async () => {
+      if (!download?.size || download.size > 25 * 1024 * 1024) return
+      stagedPath ??= await api.uploadRecording(download.blob)
+      setReview(await api.release(partner, 'propose', review?.version, stagedPath))
+      stagedPath = null
+      keepPrivate = false
+    })
+    if (action === 'review-listen') return job(async () => {
+      const blob = await api.reviewAudio(review.object)
+      if (reviewAudio) env.URL.revokeObjectURL(reviewAudio)
+      reviewAudio = env.URL.createObjectURL(blob)
+    })
+    if (action === 'approve' || action === 'publish') return job(async () => {
+      setReview(await api.release(partner, action, review.version))
+      keepPrivate = false
+    })
     if (action === 'retry-room') return read()
     if (action === 'join') return join()
     if (action === 'leave') return leave()
@@ -291,6 +330,27 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
     if (action === 'resume') return job(async () => { resumeRecording(); await send('rec-resume') })
     if (action === 'stop') return job(async () => { finishRecording(); await send('rec-stop') })
   })
+
+  function publication(button) {
+    if (!download && !review?.version) return ''
+    return `<section class="room-download"><h3>${t('After recording', '录制结束后')}</h3>
+      ${download ? `<p>${t('Download your copy to keep it on this device.', '下载你的一份录音，保存在自己的设备上。')}</p>
+        <a class="button" href="${download.url}" download="${download.name}">${t('Download my recording', '下载我的录音')}</a>` : ''}
+      ${!review?.published ? button('private', t('Keep my copy private', '仅保留私人副本')) : ''}
+      ${keepPrivate ? `<p role="status">${t('Private copy selected. Your copy stays on this device.', '已选择保留私人副本，你的副本将留在此设备上。')}</p>` : ''}
+      ${download?.size && !review?.published && !reviewError ? `<p>${t('Submitting shares this version privately with your collaborator for review. Upload limit: 25 MB.', '提交后，仅共创伙伴可以审阅这版录音。上传上限为 25 MB。')}</p>
+        ${button('review-upload', review?.version ? t('Replace review version', '更换审阅版本') : t('Submit for joint review', '提交双方审阅'), { disabled: download.size > 25 * 1024 * 1024 })}` : ''}
+      ${reviewError ? `<p role="status">${t('Shared review is unavailable. You can still download a private copy.', '共同审阅暂不可用，仍可下载私人副本。')}</p>` : ''}
+      ${review?.published ? `<p role="status">${t('Published with both approvals.', '双方同意，已发布。')}</p>
+        <a class="button primary" href="#published/${escape(review.version)}">${t('Open public episode', '打开公开播客')}</a>`
+      : review?.version ? `<p>${t('Your approval', '你的同意')} · ${review.mine ? t('Approved', '已同意') : t('Pending', '未同意')}
+        / ${t('Partner approval', '伙伴的同意')} · ${review.theirs ? t('Approved', '已同意') : t('Pending', '未同意')}</p>
+        ${button('review-listen', t('Load the shared recording', '加载共同审阅的录音'))}
+        ${reviewAudio ? `<audio controls src="${reviewAudio}"></audio>` : ''}
+        ${button('approve', t('Agree to publish this version', '同意发布此版本'), { disabled: !reviewAudio || review.mine })}
+        ${button('publish', t('Publish publicly', '公开发布'), { primary: true, disabled: !review.mine || !review.theirs })}` : ''}
+      </section>`
+  }
 
   function view() {
     const button = (action, label, { primary = false, disabled = false } = {}) =>
@@ -333,9 +393,8 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
         <div class="actions">${call === 'idle' ? button('join', t('Join voice call', '进入语音通话'), { primary: true }) : button('leave', t('Leave call', '离开通话'))}
         ${recording ? '' : `<button type="button" data-room="${partner}" data-room-action="talk" aria-pressed="${talkOnly}">${t('Just talk, don’t record', '只聊天，不录音')}</button>`}</div>
         ${call === 'connected' || recording ? recordControls : ''}</div>
-      ${download ? `<p role="status" class="room-download">${t('Recording saved on this device.', '录音已保存在此设备上。')}
-        <a class="button primary" href="${download.url}" download="${download.name}">${t('Download my recording', '下载我的录音')}</a></p>` : ''}
-      <p class="note">${t('Each of you records on your own device and keeps your own copy. Nothing is uploaded.', '你们各自在自己的设备上录音并保留自己的一份，不会上传。')}
+      ${publication(button)}
+      <p class="note">${t('Recording stays on your device unless you submit it for joint review.', '录音先保存在你的设备上，只有主动提交才会进入双方审阅。')}
         ${t('If the connection drops, we keep what’s already recorded.', '如果连接中断，已录下的内容会保留。')}</p>
       <p class="note">${t('Either of you can take back your agreement at any time; recording stops on both devices.', '任何一方都可以随时撤回同意，双方设备上的录音都会停止。')}</p></section>`
   }

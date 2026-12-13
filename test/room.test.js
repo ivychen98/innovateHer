@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { recordingRoom } from '../src/room.js'
 
-function setup(rooms) {
+function setup(rooms, reviewApi = {}) {
   const calls = []
   let click
   const root = { addEventListener: (type, listener) => { if (type === 'click') click = listener }, querySelector: () => null }
@@ -10,6 +10,7 @@ function setup(rooms) {
     async room(partner, action = 'read') { calls.push(['room', action]); const result = rooms.shift(); if (result instanceof Error) throw result; return result },
     async roomSend(partner, kind) { calls.push(['send', kind]); return 1 },
     async roomPoll() { return [] },
+    ...reviewApi,
   }
   const env = { setInterval: () => 0, clearInterval() {}, setTimeout: () => 0 }
   let draws = 0
@@ -31,7 +32,7 @@ test('the room stays hidden until it is open, and escapes the partner name', asy
   assert.match(html, /Record your episode with &lt;Mia>/)
   assert.doesNotMatch(html, /<Mia>/)
   assert.match(html, /Join voice call/)
-  assert.match(html, /Nothing is uploaded/)
+  assert.match(html, /unless you submit it for joint review/)
 })
 
 test('recording needs both agreements and a connected call', async () => {
@@ -59,4 +60,24 @@ test('a missing recording-room RPC is reported and the room can be retried', asy
   assert.match(room.view(), /server is missing the recording-room update/)
   await press('retry-room')
   assert.match(room.view(), /Join voice call/)
+})
+
+
+test('one approval keeps public publishing disabled and private revokes the current approval', async () => {
+  let state = { version: 'v1', object: 'a/audio.webm', mine: true, theirs: false, published: false }
+  const actions = []
+  const { room, press } = setup([{ open: true }], {
+    async release(partner, action = 'read', version) {
+      actions.push([action, version])
+      if (action === 'private') state = { ...state, mine: false }
+      return state
+    },
+  })
+  room.view()
+  await tick()
+  assert.match(room.view(), /data-room-action="publish"[^>]*disabled/)
+  await press('private')
+  assert.deepEqual(actions.at(-1), ['private', 'v1'])
+  assert.match(room.view(), /Private copy selected/)
+  assert.match(room.view(), /Your approval · Pending/)
 })

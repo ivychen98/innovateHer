@@ -737,6 +737,24 @@ function support() {
     <p class="note">${t('Numbers and hours were checked against official pages on the date shown. Services can change, so check the official site before you rely on them.','号码和时间已于所示日期对照官方页面核验。服务可能变动，使用前请查看官方网站。')}</p>`
 }
 
+let publicEpisode = null
+function publishedPage(id) {
+  if (!/^[a-f0-9-]{36}$/i.test(id || '')) return `<h1>${t('Episode unavailable', '播客暂不可用')}</h1>`
+  if (publicEpisode?.id !== id) {
+    if (publicEpisode?.url) URL.revokeObjectURL(publicEpisode.url)
+    const item = { id }
+    publicEpisode = item
+    account.publicAudio(id).then(blob => {
+      if (publicEpisode === item && blob) item.url = URL.createObjectURL(blob)
+      else item.unavailable = true
+    }).catch(() => { item.unavailable = true }).finally(() => {
+      if (location.hash === '#published/' + id) render()
+    })
+  }
+  return `<section class="panel"><h1>${t('Unburwomen episode', 'Unburwomen 播客')}</h1>
+    ${publicEpisode.url ? `<audio controls src="${publicEpisode.url}"></audio>` : `<p role="status">${publicEpisode.unavailable ?
+      t('Episode unavailable', '播客暂不可用') : t('Loading episode…', '正在加载播客…')}</p>`}</section>`
+}
 let live
 function render() {
   const [requestedRoute, id, step] = (location.hash.slice(1) || 'discover').split('/')
@@ -750,6 +768,7 @@ function render() {
     : route === 'card' ? (id === 'preview' ? cardPreview() : cardForm())
     : route === 'account' ? accountPage([id, step].filter(Boolean).join('/'))
     : route === 'member' ? memberPage(id)
+    : route === 'published' ? publishedPage(id)
     : '<h1>' + t(...(pages[route] || ['Page not found', '找不到页面'])) + '</h1>'
   document.documentElement.lang = { zh: 'zh-Hans', 'zh-Hant': 'zh-Hant' }[language] || language
   app.innerHTML = `

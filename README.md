@@ -94,3 +94,10 @@ The call uses a public STUN server and no TURN relay, so a few strict networks (
 The Supabase walkthrough covers sign-in, exchange, co-creation, outlines and booking. Both the member recording room and the A/B demo's recording room support a live call and local recording as described above. The local walkthrough simulates recording and publishing. Public publishing is deferred.
 
 Exchange and co-creation notifications appear in the on-site inbox. Test accounts sign in with email and password. Returning to an invitation from an email link (UW-26b) is deferred.
+
+
+### Review or keep a recording private
+
+Apply [the episode publication migration](supabase/migrations/202612130009_episode_publication.sql) after the recording-room migrations. After stopping a recording, download a private copy or submit a version for joint review. Shared review accepts WebM and M4A up to 25 MB. Both collaborators can listen to the same upload. Replacing it clears both approvals.
+
+Select **Agree to publish this version** on both accounts. Either collaborator can then select **Publish publicly** and share the episode link. **Keep my copy private** leaves the local copy on the device and clears the current user's approval if a shared version exists. Download private recordings before closing or reloading the page.

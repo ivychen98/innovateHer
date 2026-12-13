@@ -1,6 +1,9 @@
 // Public browser configuration for the dedicated Unburwomen Supabase project.
 const url = 'https://esnwaeenjgxweysjnezi.supabase.co'
 const publicKey = 'sb_publishable_myWjc9eOCKFz1erMxlnj1w_r0mSfJL_'
+const anonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVzbndhZWVuamd4d2V5c2puZXppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxMjY0NzcsImV4cCI6MjExMjcwMjQ3N30.UVyn1Pv4VcuEEohzkEHqUnQayDuXn1lew1AeNohh-vI'
+const storagePath = '/storage/v1/object/'
+const recordingPath = path => 'uw-recordings/' + path.split('/').map(encodeURIComponent).join('/')
 const sessionKey = 'uw-hackathon-session'
 // Each tab keeps its own sign-in (so two accounts can be open side by side), and the latest
 // sign-in is also remembered on this device, so closing the tab does not sign the person out.
@@ -23,11 +26,11 @@ const store = {
   },
 }
 
-async function request(path, payload, token, { method = 'POST', prefer } = {}) {
-  const headers = { apikey: publicKey, 'Content-Type': 'application/json' }
+async function request(path, payload, token, { method = 'POST', prefer, binary, audio = false } = {}) {
+  const headers = { apikey: publicKey, 'Content-Type': binary?.type || 'application/json' }
   if (token) headers.Authorization = 'Bearer ' + token
   if (prefer) headers.Prefer = prefer
-  const response = await fetch(url + path, { method, headers, body: method === 'GET' ? undefined : JSON.stringify(payload) })
+  const response = await fetch(url + path, { method, headers, body: method === 'GET' ? undefined : binary || JSON.stringify(payload) })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
     const error = new Error(body.message || body.msg || 'Supabase request failed')
@@ -35,6 +38,7 @@ async function request(path, payload, token, { method = 'POST', prefer } = {}) {
     error.code = body.code || body.error_code || body.error || ''
     throw error
   }
+  if (audio) return response.blob()
   const text = await response.text()
   return text ? JSON.parse(text) : null
 }
@@ -170,6 +174,22 @@ export function liveClient() {
     },
     async demoRoomPoll(after = 0) {
       return (await rpc('uw_demo_room_poll', { after })) || []
+    },
+    async release(partner, action = 'read', expected = null, objectPath = null) {
+      return rpc('uw_episode_release_action', { partner: partner === 'demo' ? null : partner, action, expected, object_path: objectPath })
+    },
+    async uploadRecording(blob) {
+      const type = blob.type.split(';')[0]
+      const path = session.user + '/' + crypto.randomUUID() + (type === 'audio/mp4' ? '.m4a' : '.webm')
+      await authed(storagePath + recordingPath(path), null, { binary: blob.slice(0, blob.size, type) })
+      return path
+    },
+    async reviewAudio(path) {
+      return authed(storagePath + 'authenticated/' + recordingPath(path), null, { method: 'GET', audio: true })
+    },
+    async publicAudio(episode) {
+      const path = await request('/rest/v1/rpc/uw_public_episode', { episode }, anonKey)
+      return path ? request(storagePath + 'authenticated/' + recordingPath(path), null, anonKey, { method: 'GET', audio: true }) : null
     },
     async myBlocks() {
       return ((await rpc('uw_my_blocks', {})) || []).map(row => ({ id: row.partner, name: row.nickname }))
