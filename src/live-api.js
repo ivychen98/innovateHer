@@ -2,14 +2,23 @@
 const url = 'https://esnwaeenjgxweysjnezi.supabase.co'
 const publicKey = 'sb_publishable_myWjc9eOCKFz1erMxlnj1w_r0mSfJL_'
 const sessionKey = 'uw-hackathon-session'
+// Each tab keeps its own sign-in (so two accounts can be open side by side), and the latest
+// sign-in is also remembered on this device, so closing the tab does not sign the person out.
 const store = {
   get() {
-    try { return JSON.parse(sessionStorage.getItem(sessionKey)) } catch { return null }
+    try { return JSON.parse(sessionStorage.getItem(sessionKey)) || JSON.parse(localStorage.getItem(sessionKey)) } catch { return null }
   },
   set(value) {
     try {
-      if (value) sessionStorage.setItem(sessionKey, JSON.stringify(value))
-      else sessionStorage.removeItem(sessionKey)
+      if (value) {
+        sessionStorage.setItem(sessionKey, JSON.stringify(value))
+        localStorage.setItem(sessionKey, JSON.stringify(value))
+      } else {
+        const mine = JSON.parse(sessionStorage.getItem(sessionKey) || 'null')
+        const remembered = JSON.parse(localStorage.getItem(sessionKey) || 'null')
+        sessionStorage.removeItem(sessionKey)
+        if (!mine || !remembered || remembered.user === mine.user || remembered.email === mine.email) localStorage.removeItem(sessionKey)
+      }
     } catch {}
   },
 }
