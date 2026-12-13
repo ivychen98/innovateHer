@@ -1,3 +1,4 @@
+import { liveDemo } from './live.js'
 import { freshDemo, loadDemo, sendExchange, replyExchange, inviteEpisode, episodeAction, readyToRecord } from './demo.js'
 import { blankCard, validateCard } from './card.js'
 import { members, topics, regions, languages } from './data.js'
@@ -7,6 +8,7 @@ const pages = {
   card: ['My card', '我的卡片'],
   episodes: ['Episodes', '播客'],
   support: ['Support', '支持'],
+  live: ['Two-account demo', '双账号演示'],
 }
 let savedLanguage
 try { savedLanguage = localStorage.getItem('uw-language') } catch {}
@@ -388,9 +390,11 @@ function support() {
     <p>${t('The demo directory currently has no verified listings. You can try other filters.','演示目录目前没有已核验条目，可以更换筛选。')}</p></section>`
 }
 
+let live
 function render() {
   const [route = 'discover', id, step] = (location.hash.slice(1) || 'discover').split('/')
-  const content = route === 'discover'
+  if (route === 'live') live ??= liveDemo(app, { t, escape: esc, render })
+  const content = route === 'live' ? live.view() : route === 'discover'
     ? discovery(id, step)
     : route === 'episodes' ? episodes()
     : route === 'support' ? support()
@@ -402,7 +406,7 @@ function render() {
     <header><div class="bar"><a class="brand" href="#discover">Unburwomen</a>
     <nav aria-label="${t('Main navigation', '主导航')}">${Object.entries(pages).map(([id,label]) =>
       '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><button data-language="${t('zh', 'en')}" lang="${t('zh-Hans', 'en')}">${t('简体中文', 'English')}</button></div></header>
-    <main id="main">${route !== 'discover' ? `<aside class="panel actions" aria-label="${t('Demo controls','演示控制')}">
+    <main id="main">${['inbox','episodes','card'].includes(route) ? `<aside class="panel actions" aria-label="${t('Demo controls','演示控制')}">
     <span class="badge">${t('Local demo','本地演示')}</span>
     <label>${t('Act as','当前身份')} <select data-actor>${options({ self: ['A · You','A · 你'], ...Object.fromEntries(members.map(member => [member.id, 'B · ' + member.name])) },actor)}</select></label>
     <a class="button" href="#inbox">${t('Inbox','收件箱')}</a>
@@ -549,6 +553,7 @@ window.addEventListener('hashchange', () => {
   render()
   app.querySelector('main h1')?.setAttribute('tabindex','-1')
   app.querySelector('main h1')?.focus()
+  if (location.hash === '#live') live.refresh()
 })
 window.addEventListener('storage', event => {
   if (event.key === 'uw-demo') {
@@ -557,3 +562,5 @@ window.addEventListener('storage', event => {
   }
 })
 render()
+
+if (location.hash === '#live') live.refresh()

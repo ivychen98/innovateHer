@@ -1,0 +1,78 @@
+// Public browser configuration for the dedicated Unburwomen Supabase project.
+const url = 'https://esnwaeenjgxweysjnezi.supabase.co'
+const publicKey = 'sb_publishable_myWjc9eOCKFz1erMxlnj1w_r0mSfJL_'
+const sessionKey = 'uw-hackathon-session'
+const store = {
+  get() {
+    try { return JSON.parse(sessionStorage.getItem(sessionKey)) } catch { return null }
+  },
+  set(value) {
+    try {
+      if (value) sessionStorage.setItem(sessionKey, JSON.stringify(value))
+      else sessionStorage.removeItem(sessionKey)
+    } catch {}
+  },
+}
+
+async function request(path, payload, token) {
+  const headers = { apikey: publicKey, 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = 'Bearer ' + token
+  const response = await fetch(url + path, { method: 'POST', headers, body: JSON.stringify(payload) })
+  if (!response.ok) {
+    const error = new Error('Supabase request failed')
+    error.status = response.status
+    throw error
+  }
+  return response.status === 204 ? null : response.json()
+}
+
+export function liveClient() {
+  let session = store.get()
+  let refreshing
+  const remember = result => {
+    session = {
+      access_token: result.access_token,
+      refresh_token: result.refresh_token,
+      expires_at: result.expires_at || Math.floor(Date.now() / 1000) + result.expires_in,
+    }
+    store.set(session)
+  }
+  async function refresh() {
+    if (!refreshing) {
+      refreshing = request('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token })
+        .then(remember).catch(error => {
+          if ([400, 401, 403].includes(error.status)) {
+            session = null
+            store.set(null)
+          }
+          throw error
+        }).finally(() => { refreshing = undefined })
+    }
+    return refreshing
+  }
+  return {
+    get signedIn() { return Boolean(session) },
+    async signIn(email, password) {
+      remember(await request('/auth/v1/token?grant_type=password', { email, password }))
+    },
+    async signOut() {
+      if (refreshing) await refreshing.catch(() => {})
+      const token = session?.access_token
+      session = null
+      store.set(null)
+      if (token) await request('/auth/v1/logout?scope=local', {}, token).catch(() => {})
+    },
+    async act(action, proposedTopic, expectedTopic) {
+      if (!session) throw new Error('Sign in required')
+      if (session.expires_at <= Date.now() / 1000 + 30) await refresh()
+      const payload = { action, proposed_topic: proposedTopic ?? null, expected_topic: expectedTopic ?? null }
+      try {
+        return await request('/rest/v1/rpc/uw_hackathon_action', payload, session.access_token)
+      } catch (error) {
+        if (error.status !== 401) throw error
+        await refresh()
+        return request('/rest/v1/rpc/uw_hackathon_action', payload, session.access_token)
+      }
+    },
+  }
+}
