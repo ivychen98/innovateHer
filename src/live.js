@@ -1,5 +1,6 @@
 import { liveClient } from './live-api.js'
 import { languages } from './data.js'
+import { recordingRoom } from './room.js'
 
 // Which notice to show for a failed request.
 export function problem(error, signingIn = false) {
@@ -65,7 +66,8 @@ export function liveDemo(root, { t, escape, render, api = liveClient(), pair = n
   }
   const status = key => t(...(statuses[key] || statuses.none))
   const me = () => pair ? t('You','你') : state?.isA ? 'A' : 'B'
-  const partner = () => pair ? (state?.partner?.nickname || pair.name) : state?.isA ? 'B' : 'A'
+  // Escaped: nicknames are typed by members.
+  const partner = () => pair ? escape(state?.partner?.nickname || pair.name) : state?.isA ? 'B' : 'A'
   const notices = {
     login: ['Could not sign in. Check the test email and password.', '登录失败，请检查测试邮箱和密码。'],
     network: ['Could not reach the server. Check your connection and try again.', '连不上服务器。请检查网络后重试。'],
@@ -216,7 +218,15 @@ export function liveDemo(root, { t, escape, render, api = liveClient(), pair = n
     if (!state.started || !state.ep) return ''
     if (state.ep.missing) return `<p class="note">${t('Apply migration 202612130003 to use outlines and booking.','应用迁移 202612130003 后才能使用提纲和预约。')}</p>`
     if (!state.ep.started) return ''
-    return `<div class="two plan">${outlinePanel()}${bookingPanel()}</div>`
+    return `<div class="two plan">${outlinePanel()}${bookingPanel()}</div>${roomPanel()}`
+  }
+  // UW-35: the recording room opens once a time is confirmed and both outlines are in.
+  let room = null
+  function roomPanel() {
+    const ep = state.ep
+    if (!pair || !browser || ep.booking?.status !== 'accepted' || !ep.mySubmitted || !ep.partnerSubmitted) return ''
+    room ??= recordingRoom({ root, t, escape, api, partner: pair.id, name: state?.partner?.nickname || pair.name, redraw, active: onLive })
+    return room.view()
   }
   function outlinePanel() {
     const ep = state.ep
@@ -381,5 +391,5 @@ export function liveDemo(root, { t, escape, render, api = liveClient(), pair = n
       run(async () => { state = await withEpisode(await flowAct('propose-topic', data.get('topic').trim(), state?.topic)) })
     }
   })
-  return { view, refresh, stop: () => clearInterval(timer), get state() { return state } }
+  return { view, refresh, stop: () => { clearInterval(timer); room?.stop() }, get state() { return state } }
 }

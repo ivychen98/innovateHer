@@ -98,10 +98,53 @@ pairs = {}
 
 
 blocks, reports = set(), []
+signals = []
+
+
+def room_pair(me, partner):
+    p = pairs.get(frozenset((me, partner)))
+    if not me or not partner or blocked(me, partner):
+        return None, (400, {"code": "P0002", "message": "This card isn't available."})
+    if not p or not p["started"] or p["ep"]["status"] != "accepted" or not all(p["ep"]["submitted"].values()):
+        return None, (400, {"code": "P0001", "message": "room_closed"})
+    return p, None
+
+
+def room_action(me, partner, act):
+    p, problem = room_pair(me, partner)
+    if problem:
+        return (200, {"open": False}) if act == "read" and problem[1]["code"] == "P0001" else problem
+    consent = p.setdefault("consent", {})
+    if act in ("agree", "decline", "withdraw"):
+        consent[me] = {"agree": "agree", "decline": "decline", "withdraw": "pending"}[act]
+        if consent[me] != "agree":
+            signals.append({"id": len(signals) + 1, "key": frozenset((me, partner)), "sender": me, "kind": "rec-stop", "payload": ""})
+    elif act != "read":
+        return 400, {"code": "P0001", "message": "The action is unavailable. Refresh and try again."}
+    return 200, {"open": True, "myConsent": consent.get(me, "pending"), "partnerConsent": consent.get(partner, "pending"),
+                 "caller": me == min(me, partner), "cursor": len(signals)}
+
+
+def room_send(me, partner, kind, payload):
+    p, problem = room_pair(me, partner)
+    if problem: return problem
+    consent = p.get("consent", {})
+    if kind == "rec-start" and not (consent.get(me) == "agree" and consent.get(partner) == "agree"):
+        return 400, {"code": "P0001", "message": "consent_needed"}
+    signals.append({"id": len(signals) + 1, "key": frozenset((me, partner)), "sender": me, "kind": kind, "payload": payload or ""})
+    return 200, len(signals)
+
+
+def room_poll(me, partner, after):
+    p, problem = room_pair(me, partner)
+    if problem: return problem
+    key = frozenset((me, partner))
+    return 200, [{"id": m["id"], "kind": m["kind"], "payload": m["payload"]} for m in signals
+                 if m["key"] == key and m["sender"] == partner and m["id"] > (after or 0)][:50]
 
 
 def fresh_accounts():
-    accounts.clear(); cards.clear(); pairs.clear(); blocks.clear(); reports.clear()
+    accounts.clear(); cards.clear(); pairs.clear(); blocks.clear(); reports.clear(); signals.clear()
 
 
 def blocked(a, b):
@@ -232,6 +275,18 @@ def fake_supabase(route):
         reports.append((who, body.get("partner"), body.get("reason"), body.get("details")))
         if body.get("also_block"): blocks.add((who, body.get("partner")))
         return route.fulfill(status=200, json=True)
+    if "/rpc/uw_pair_room" in req.url:
+        if not who: return route.fulfill(status=401, json={"message": "JWT required"})
+        status, data = room_action(who, body.get("partner"), body.get("action", "read"))
+        return route.fulfill(status=status, json=data)
+    if "/rpc/uw_room_send" in req.url:
+        if not who: return route.fulfill(status=401, json={"message": "JWT required"})
+        status, data = room_send(who, body.get("partner"), body.get("kind"), body.get("payload"))
+        return route.fulfill(status=status, json=data)
+    if "/rpc/uw_room_poll" in req.url:
+        if not who: return route.fulfill(status=401, json={"message": "JWT required"})
+        status, data = room_poll(who, body.get("partner"), body.get("after"))
+        return route.fulfill(status=status, json=data)
     if "/rpc/uw_my_blocks" in req.url:
         return route.fulfill(status=200, json=[{"partner": b, "nickname": (cards.get(b, {}).get("published") or {}).get("nickname", "")}
                                               for a, b in blocks if a == who])
@@ -554,6 +609,104 @@ def run_pairs(lang, viewport, mobile):
     print(f"PASS pairs {lang} {viewport['width']}x{viewport['height']}")
 
 
+def run_room(lang, viewport, mobile):
+    """UW-35: two members in a booked pair agree, join a real WebRTC call (fake microphones) and record locally."""
+    fresh_accounts()
+    T = (lambda en, zh: zh) if lang == "zh" else (lambda en, zh: en)
+    for uid, nick in (("ivy", "Ivy"), ("mia", "Mia")):
+        accounts[uid + "@example.com"] = {"password": "a-long-password", "id": uid}
+        cards[uid] = {"owner": uid, "nickname": nick, "places": ["au"], "place_other": "", "languages": ["en"], "language_other": "",
+                      "gender": "woman", "topics": ["work"], "topic_other": "", "bio": "Hi", "bio_lang": "en",
+                      "availability": "Weekends", "published": None, "show_in_discover": True}
+        cards[uid]["published"] = publish(cards[uid])
+    ep = fresh_episode()
+    ep.update(outline={"A": "Ivy plan", "B": "Mia plan"}, submitted={"A": True, "B": True}, at="2030-01-15T09:00:00Z",
+              language="en", by="A", status="accepted", version=1)
+    pairs[frozenset(("ivy", "mia"))] = {"exchange": "accepted", "ex_by": "ivy", "invite": "accepted", "in_by": "ivy", "topic": "First jobs",
+                                        "by": "mia", "confirmed": True, "started": True, "ep": ep, "updated": 1}
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("CHROME") or None,
+                                    args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required", "--disable-features=WebRtcHideLocalIpsWithMdns"])
+        pages, errors = {}, []
+        for uid, other in (("ivy", "mia"), ("mia", "ivy")):
+            ctx = browser.new_context(viewport=viewport, is_mobile=mobile, has_touch=mobile, permissions=["microphone"])
+            ctx.add_init_script(f"localStorage.setItem('uw-language','{lang}')")
+            ctx.route(re.compile(r"https://esnwaeenjgxweysjnezi\.supabase\.co/.*"), fake_supabase)
+            page = ctx.new_page()
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(URL + "#account")
+            page.locator('#account-form input[name="email"]').fill(uid + "@example.com")
+            page.locator('#account-form input[name="password"]').fill("a-long-password")
+            page.locator("#account-form button").click()
+            page.wait_for_url(re.compile(r"#card$"), timeout=8000)
+            page.goto(URL + "#member/" + other)
+            pages[uid] = page
+        ivy, mia = pages["ivy"], pages["mia"]
+        rb = lambda page, en, zh: page.locator(".room").get_by_role("button", name=T(en, zh), exact=True)
+        for page in (ivy, mia):
+            expect(page.get_by_role("heading", name=re.compile(T("Record your episode with", "录制本期播客")))).to_be_visible(timeout=10000)
+        # Consent: one agreement is not enough
+        rb(ivy, "Agree to record", "同意录音").click()
+        expect(mia.locator(".room-consent")).to_contain_text(T("Agreed to record", "已同意录音"), timeout=12000)
+        rb(mia, "Join voice call", "进入语音通话").click()
+        rb(ivy, "Join voice call", "进入语音通话").click()
+        try:
+            for page, other in ((ivy, "Mia"), (mia, "Ivy")):
+                expect(page.locator(".room-status")).to_contain_text(T("Connected with " + other, "已与 " + other + " 连线"), timeout=20000)
+        except AssertionError:
+            print("DEBUG signals", [(m["id"], m["sender"], m["kind"], len(m["payload"])) for m in signals])
+            print("DEBUG mia", mia.locator(".room-status").inner_text(), "ivy", ivy.locator(".room-status").inner_text())
+            raise
+        expect(rb(ivy, "Start recording · needs both", "开始录音 · 需双方同意")).to_be_disabled()
+        rb(mia, "Agree to record", "同意录音").click()
+        expect(rb(ivy, "Start recording", "开始录音")).to_be_enabled(timeout=12000)
+        assert ivy.evaluate("document.querySelector('audio[data-room-audio]').srcObject.getAudioTracks().length") == 1, "no remote audio"
+        # Recording on both devices, pause from the other side, end
+        rb(ivy, "Start recording", "开始录音").click()
+        for page in (ivy, mia):
+            expect(page.locator(".rec-badge")).to_contain_text(T("Recording", "录音中"), timeout=8000)
+        mia.wait_for_timeout(2500)
+        if os.environ.get("SHOTS"):
+            ivy.locator(".room").screenshot(path=f"{os.environ['SHOTS']}/room-{lang}-{viewport['width']}.png")
+        rb(mia, "Pause", "暂停").click()
+        expect(ivy.locator(".rec-badge")).to_contain_text(T("Paused", "已暂停"), timeout=8000)
+        rb(ivy, "Resume", "继续").click()
+        expect(mia.locator(".rec-badge")).to_contain_text(T("Recording", "录音中"), timeout=8000)
+        ivy.wait_for_timeout(1500)
+        rb(ivy, "End recording", "结束录音").click()
+        for page in (ivy, mia):
+            link = page.locator(".room-download a[download]")
+            expect(link).to_be_visible(timeout=8000)
+            size = page.evaluate("fetch(document.querySelector('.room-download a').href).then(r => r.blob()).then(b => b.size)")
+            assert size > 2000, f"recording too small: {size}"
+        # Taking back consent stops a running recording on the other device
+        rb(ivy, "Start recording", "开始录音").click()
+        expect(mia.locator(".rec-badge")).to_be_visible(timeout=8000)
+        mia.wait_for_timeout(1200)
+        rb(mia, "Take back my agreement", "撤回同意").click()
+        expect(ivy.locator(".rec-badge")).to_have_count(0, timeout=12000)
+        expect(ivy.locator(".room-download a[download]")).to_be_visible()
+        expect(rb(ivy, "Start recording · needs both", "开始录音 · 需双方同意")).to_be_disabled(timeout=8000)
+        # Just talk: no recording controls
+        rb(ivy, "Just talk, don’t record", "只聊天，不录音").click()
+        expect(ivy.locator(".room").get_by_text(T("Just talking: nothing is recorded in this call.", "只聊天：这次通话不录音。"))).to_be_visible()
+        rb(ivy, "Just talk, don’t record", "只聊天，不录音").click()
+        # The other person leaves: back to waiting
+        rb(mia, "Leave call", "离开通话").click()
+        expect(ivy.locator(".room-status")).to_contain_text(T("Waiting for Mia to join", "等待 Mia 加入"), timeout=10000)
+        if mobile:
+            assert ivy.evaluate("document.documentElement.scrollWidth") <= viewport["width"]
+        assert not errors, errors
+        browser.close()
+    print(f"PASS room {lang} {viewport['width']}x{viewport['height']}")
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "room":
+    for lang in ("en", "zh"):
+        run_room(lang, {"width": 1280, "height": 900}, False)
+        run_room(lang, {"width": 390, "height": 844}, True)
+    sys.exit()
+
 for lang in ("en", "zh"):
     run(lang, {"width": 1280, "height": 900}, False)
     run(lang, {"width": 390, "height": 844}, True)
@@ -561,3 +714,5 @@ for lang in ("en", "zh"):
     run_accounts(lang, {"width": 390, "height": 844}, True)
     run_pairs(lang, {"width": 1280, "height": 900}, False)
     run_pairs(lang, {"width": 390, "height": 844}, True)
+    run_room(lang, {"width": 1280, "height": 900}, False)
+    run_room(lang, {"width": 390, "height": 844}, True)

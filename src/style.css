@@ -259,3 +259,17 @@ label.check{display:flex;flex-direction:row;align-items:center;gap:8px;font-weig
 .safety-menu{background:none!important;box-shadow:none!important;padding:0!important;border:0!important}
 label.check input[type=radio],label.check input[type=checkbox]{width:20px;height:20px;flex:none;margin:0;padding:0;box-shadow:none;accent-color:#7a5bd0}
 .safety-panel fieldset{background:none;box-shadow:none;padding:0}
+.room .room-consent{display:flex;flex-direction:column;gap:0;margin:8px 0 14px}
+.room .room-consent .item{margin:4px 0}
+.room .room-consent .item{flex-wrap:wrap}
+.room-call{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:22px;background:var(--well);box-shadow:var(--well-shadow)}
+.room-status{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:600}
+.room-status .dot{width:10px;height:10px;border-radius:50%;background:var(--disabled)}
+.room-status .dot.waiting,.room-status .dot.connecting{background:#d49a2a}
+.room-status .dot.connected{background:var(--success)}
+.room-status .dot.lost{background:var(--danger)}
+.rec-badge{margin-left:auto;color:var(--danger);font-variant-numeric:tabular-nums}
+.level{height:8px;border-radius:99px;background:rgba(255,255,255,.6);overflow:hidden}
+.level span{display:block;height:100%;width:var(--level,0%);background:linear-gradient(90deg,#9fd3c7,#c76a8c);transition:width .12s}
+.room-download{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.room button[aria-pressed=true]{background:var(--blue-btn)}

@@ -19,7 +19,7 @@ Browser acceptance (optional, needs `pip install playwright` and `playwright ins
 ```sh
 PORT=5199 npm run dev &
 python3 scripts/acceptance-local.py   # UW-20 local walkthrough: EN/ZH, desktop and phone
-python3 scripts/acceptance-live.py    # two-account demo: A, B and a third account in separate sessions
+python3 scripts/acceptance-live.py        # two-account demo, member pairs, block and report, recording room (`room` runs only the last)
 ```
 
 `acceptance-live.py` replaces Supabase with an in-memory copy of the database rules, so it never touches the real project. To check the SQL rules themselves on an in-memory Postgres, run `npm install --no-save @electric-sql/pglite` once, then `node scripts/db-rules.mjs`. Verify the real project by hand with the steps below.
@@ -41,7 +41,7 @@ Drafts and activity are stored in the current browser. Reset the walkthrough fro
 
 ### Set up a fresh Supabase project
 
-1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**), then [202612130003_episode_outline_booking.sql](supabase/migrations/202612130003_episode_outline_booking.sql) (outlines and booking, UW-30 and UW-31), then [202612130004_member_cards.sql](supabase/migrations/202612130004_member_cards.sql) (accounts' cards and Discover, UW-23 and UW-24), then [202612130005_member_pairs.sql](supabase/migrations/202612130005_member_pairs.sql) (exchange to booking between any two members), then [202612130006_block_report.sql](supabase/migrations/202612130006_block_report.sql) (block and report, UW-34). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
+1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**), then [202612130003_episode_outline_booking.sql](supabase/migrations/202612130003_episode_outline_booking.sql) (outlines and booking, UW-30 and UW-31), then [202612130004_member_cards.sql](supabase/migrations/202612130004_member_cards.sql) (accounts' cards and Discover, UW-23 and UW-24), then [202612130005_member_pairs.sql](supabase/migrations/202612130005_member_pairs.sql) (exchange to booking between any two members), then [202612130006_block_report.sql](supabase/migrations/202612130006_block_report.sql) (block and report, UW-34), then [202612130007_recording_room.sql](supabase/migrations/202612130007_recording_room.sql) (recording room, UW-35). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
 2. In **Authentication → Users**, create and auto-confirm `unburwomen-a@example.com` and `unburwomen-b@example.com`. Set a separate password for each test account. The existing Unburwomen project already has both test accounts.
 
 ### Accounts and member cards (UW-21, UW-23, UW-24)
@@ -61,6 +61,17 @@ Every card other than your own has a **•••** menu:
 - **Hide from my list** removes the card from Discover on this device only. Undo it from **Hidden or blocked** at the bottom of Discover.
 - **Block** works both ways: neither member sees the other in Discover, the inbox or on a member page, and neither can send requests or change their shared episode. The blocked member is not told; to her the card is simply unavailable. Blocking needs an account; demo members are blocked on this device only.
 - **Report…** asks for a reason (made me uncomfortable, fake or misleading card, asked for private details, something else) and optional details, and can block at the same time. Reports are stored in `uw_reports` for review in the Supabase dashboard. Members can write reports but never read them, so the reported member cannot learn who reported her. One report per member per day is kept.
+
+### Recording room (UW-35)
+
+When both outlines are submitted and both members have confirmed a time, the member page shows a **Recording room**:
+
+1. Each member chooses **Agree to record** or **Not this time**. Consent is stored per member in Supabase and is asked again whenever the time changes.
+2. Both press **Join voice call**. The browser asks for the microphone. Audio goes directly between the two browsers (WebRTC); only the set-up messages pass through Supabase (`uw_room_send` / `uw_room_poll`, readable only by the two members).
+3. **Start recording** is enabled only when both have agreed and the call is connected. Recording starts on both devices; either member can pause, resume or end it. Each device records both voices and keeps its own copy (**Download my recording**, WebM/Opus). Nothing is uploaded.
+4. Taking back agreement stops the recording on both devices. If the connection drops, what was already recorded stays on each device. **Just talk, don't record** hides the recording controls.
+
+The call uses a public STUN server and no TURN relay, so a few strict networks (some offices and mobile carriers) may not connect. Add a TURN server to `ICE_SERVERS` in [src/room.js](src/room.js) before a wider launch.
 
 ### Run the demo
 
