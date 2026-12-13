@@ -108,7 +108,7 @@ def run(lang, viewport, mobile):
         # 1. A sends; B sees it without pressing Refresh (polling)
         btn(a, "Send card exchange request to B", "向 B 发起交换请求").click()
         expect(a.get_by_text(T("Waiting for B to accept", "等待 B 在站内收件箱接受"))).to_be_visible()
-        expect(btn(b, "Accept exchange", "接受交换")).to_be_visible(timeout=8000)
+        expect(btn(b, "Accept & share my card", "接受并分享我的卡片")).to_be_visible(timeout=8000)
         # Duplicate send from a stale page: server refuses, page explains and shows the latest state
         flow["exchange"] = "none"; a.reload()
         expect(btn(a, "Send card exchange request to B", "向 B 发起交换请求")).to_be_enabled()
@@ -117,10 +117,10 @@ def run(lang, viewport, mobile):
         expect(a.get_by_role("alert")).to_contain_text(T("already changed", "刚刚更新"))
         expect(btn(a, "Withdraw request", "撤回请求")).to_be_visible()
         # 2. B accepts
-        btn(b, "Accept exchange", "接受交换").click()
+        btn(b, "Accept & share my card", "接受并分享我的卡片").click()
         # 3. A invites, 4. B accepts
         btn(a, "Invite B to co-create", "邀请 B 共创").click(timeout=8000)
-        btn(b, "Accept co-creation", "接受共创").click(timeout=8000)
+        btn(b, "Yes, let’s plan", "好，一起筹备").click(timeout=8000)
         # 5. B proposes; B cannot confirm her own topic; A confirms
         b.locator("#live-topic input").fill(T("Saying no at work", "在工作中学会拒绝"))
         b.locator("#live-topic button").click()

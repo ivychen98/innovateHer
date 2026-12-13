@@ -98,63 +98,82 @@ export function liveDemo(root, { t, escape, render }) {
         <button class="primary" ${busy ? 'disabled' : ''}>${t('Sign in','登录')}</button>
       </form></section>`
   }
+  const orb = (who, size = 'md') => `<span class="orb ${size}${who === 'A' ? ' pink' : ''}" aria-hidden="true"></span>`
   function steps() {
     const { step } = progress(state)
-    return `<ol class="stepper live-steps" aria-label="${t('Progress','进度')}">${stepNames.map((name, index) =>
-      `<li${index === step ? ' aria-current="step"' : ''}${index < step ? ' class="done"' : ''}>${index < step ? '✓ ' : ''}${t(...name)}</li>`).join('')}</ol>`
+    return `<ol class="beads" aria-label="${t('Progress','进度')}">${stepNames.map((name, index) =>
+      `<li${index === step ? ' aria-current="step"' : ''}${index < step ? ' class="done"' : ''}>
+        <span class="bead" aria-hidden="true">${index < step ? '✓' : index + 1}</span>${t(...name)}
+        ${index === 4 ? `<span class="both">🔒 ${t('BOTH','双方')}</span>` : ''}</li>`).join('')}</ol>`
   }
   function workspace() {
-    const who = state?.ready ? `<strong>${t('Signed in as','当前身份')} ${me()}</strong>` : `<strong>${t('Signed in','已登录')}</strong>`
     const now = progress(state)
-    return `<section class="panel live-bar"><div>${who}${api.email ? `<small>${escape(api.email)}</small>` : ''}</div>
+    const who = state?.ready ? `<div class="who">${orb(me())}<div><strong>${t('Signed in as','当前身份')} ${me()}</strong>
+      ${api.email ? `<small>${escape(api.email)}</small>` : ''}</div></div>` : `<div class="who"><strong>${t('Signed in','已登录')}</strong></div>`
+    return `<section class="panel live-bar">${who}
       <div class="actions">${button('read',t('Refresh inbox','刷新收件箱'))}${button('logout',t('Sign out','退出登录'))}</div>
       <small class="live-sync">${t('Updates automatically every few seconds.','页面每隔几秒自动更新。')}</small>
       ${state?.ready ? (confirmingReset ? `<div class="reset" role="group" aria-label="${t('Reset demo','重置演示')}">
         <p>${t('Reset the shared demo for both A and B? Everything goes back to the first step.','要为 A 和 B 重置共享演示吗？所有进度会回到第一步。')}</p>
         <div class="actions">${button('reset',t('Yes, reset for both','确认为双方重置'),true)}${button('cancel-reset',t('Cancel','取消'))}</div></div>`
         : `<div class="actions">${button('ask-reset',t('Reset demo for both','为双方重置演示'))}</div>`) : ''}</section>
-      ${busy ? `<p role="status">${t('Updating…','更新中…')}</p>` : ''}
-      ${state?.ready ? steps() + `<p class="next"><strong>${t('Next','下一步')}</strong> · ${nextText(now.next)}</p>` + inbox() + episode()
+      ${busy ? `<p role="status" class="note">${t('Updating…','更新中…')}</p>` : ''}
+      ${state?.ready ? `<section class="panel steps-panel"><span class="cap">${t('Progress','进度')}</span>
+        <h2>${t(`Your episode with ${partner()}`,`你和 ${partner()} 的播客`)}</h2>${steps()}
+        <p class="next"><strong>${t('Next','下一步')}</strong><span>${nextText(now.next)}</span></p></section>
+        <div class="two">${inbox()}${episode()}</div>`
         : state ? `<p>${t('Both confirmed test accounts are needed.','需要先创建并确认两个测试账号。')}</p>` : ''}`
   }
   function inbox() {
-    let controls = ''
-    if (state.isA && ['none','declined','withdrawn'].includes(state.exchange)) {
-      controls = button('send-exchange', t('Send card exchange request to B','向 B 发起交换请求'), true)
+    const from = state.isA ? 'B' : 'A'
+    let line, controls = ''
+    if (state.isA) {
+      line = state.exchange === 'pending' ? t('Waiting for B','等待 B 回应') : state.exchange === 'accepted' ? t('Cards exchanged with B','已和 B 交换卡片')
+        : t('Exchange cards with B','和 B 交换卡片')
+      if (['none','declined','withdrawn'].includes(state.exchange)) controls = button('send-exchange', t('Send card exchange request to B','向 B 发起交换请求'), true)
+      if (state.exchange === 'pending') controls = button('withdraw-exchange',t('Withdraw request','撤回请求'))
+    } else {
+      line = state.exchange === 'pending' ? t('A wants to exchange cards','A 想和你交换卡片') : state.exchange === 'accepted' ? t('Cards exchanged with A','已和 A 交换卡片')
+        : t('No requests yet','暂时没有请求')
+      if (state.exchange === 'pending') controls = button('accept-exchange',t('Accept & share my card','接受并分享我的卡片'),true) + button('decline-exchange',t('Not now','暂时不了'))
     }
-    if (state.exchange === 'pending') {
-      controls = state.isA ? button('withdraw-exchange',t('Withdraw request','撤回请求'))
-        : button('accept-exchange',t('Accept exchange','接受交换'),true) + button('decline-exchange',t('Decline','拒绝'))
-    }
-    return `<section class="panel"><h2>${t('On-site inbox','站内收件箱')}</h2>
-      <p>${t('Card exchange','交换卡片')} · ${state.isA ? t('To B','发给 B') : t('From A','来自 A')} · <span class="tag">${status(state.exchange)}</span></p>
-      ${controls ? `<div class="actions">${controls}</div>` : ''}</section>`
+    return `<section class="panel"><span class="cap">${t('Notifications','通知')}</span><h2>${t('On-site inbox','站内收件箱')}</h2>
+      <div class="item">${orb(from)}<div class="grow"><strong>${line}</strong><small>${t('Card exchange','交换卡片')}</small></div>
+      <span class="tag">${status(state.exchange)}</span></div>
+      ${controls ? `<div class="actions">${controls}</div>` : ''}
+      <p class="note">${t('Exchanging cards is only an introduction. It never books a call, starts a recording or publishes anything.','交换卡片只是认识的开始，不会预约通话、开始录音或发布任何内容。')}</p></section>`
   }
   function episode() {
     if (state.exchange !== 'accepted') return ''
-    let controls = ''
-    if (state.isA && ['none','declined'].includes(state.invite)) {
-      controls = button('invite',t('Invite B to co-create','邀请 B 共创'),true)
-    } else if (!state.isA && state.invite === 'pending') {
-      controls = button('accept-invite',t('Accept co-creation','接受共创'),true) + button('decline-invite',t('Decline','拒绝'))
-    }
-    return `<section class="panel"><h2>${t('Podcast co-creation','播客共创')}</h2>
-      <p>${t('Co-creation invitation','共创邀请')} · <span class="tag">${status(state.invite)}</span></p>
-      ${controls ? `<div class="actions">${controls}</div>` : ''}
-      ${state.invite === 'accepted' ? topic() : ''}</section>`
+    let body = ''
+    if (state.invite !== 'accepted') {
+      if (state.isA) {
+        body = `<div class="item">${orb('B')}<div class="grow"><strong>${state.invite === 'pending' ? t('Invitation sent to B','已向 B 发出邀请') : t('Invite B to co-create','邀请 B 共创')}</strong>
+          <small>${t('You’ve exchanged cards','你们已交换卡片')}</small></div><span class="tag">${status(state.invite)}</span></div>
+          ${['none','declined'].includes(state.invite) ? `<div class="actions">${button('invite',t('Invite B to co-create','邀请 B 共创'),true)}</div>` : ''}`
+      } else {
+        body = `<div class="item">${orb('A')}<div class="grow"><strong>${state.invite === 'pending' ? t('A invited you','A 邀请了你') : t('Waiting for A’s invitation','等待 A 的邀请')}</strong>
+          <small>${t('You’ve exchanged cards','你们已交换卡片')}</small></div><span class="tag">${status(state.invite)}</span></div>
+          ${state.invite === 'pending' ? `<div class="actions">${button('accept-invite',t('Yes, let’s plan','好，一起筹备'),true)}${button('decline-invite',t('Not now','暂时不了'))}</div>` : ''}`
+      }
+      body += `<p class="note">${t('Saying yes only starts planning. You’ll still choose the topic together.','同意只是开始筹备，话题仍由你们一起决定。')}</p>`
+    } else body = topic()
+    return `<section class="panel"><span class="cap">${t('Podcast co-creation','播客共创')}</span>
+      <h2>${state.invite === 'accepted' ? t('Pick this episode’s topic together','共同选定本期话题') : t('Co-create an episode?','一起共创一期播客？')}</h2>${body}</section>`
   }
   function topic() {
     const by = state.myProposal ? t('Proposed by you','你提议的') : t(`Proposed by ${partner()}`,`${partner()} 提议的`)
-    return `<h3>${t('Choose an episode topic together','共同选定播客话题')}</h3>
-      ${state.topic ? `<p class="topic"><strong>${escape(state.topic)}</strong><small>${by} · ${state.confirmed ?
-        t('Confirmed by both','双方已确认') : t('Waiting for the other person','等待另一方确认')}</small></p>` : ''}
+    const proposer = state.myProposal ? me() : partner()
+    return `${state.topic ? `<div class="topic-row${state.confirmed ? ' agreed' : ''}"><div><strong>${escape(state.topic)}</strong>
+        <small>${state.confirmed ? t('Both agreed','双方已同意') : by + ' · ' + t('Waiting for the other person','等待另一方确认')}</small></div>
+        <span class="pair">${state.confirmed ? orb('A','sm') + orb('B','sm') : orb(proposer,'sm')}</span></div>` : ''}
       ${state.topic && !state.myProposal && !state.confirmed ? `<div class="actions">${button('confirm-topic',t('Confirm this topic','确认这个话题'),true)}</div>` : ''}
       ${state.confirmed ? '' : `<form id="live-topic"><label>${state.topic ? t('Suggest a different topic','提议另一个话题') : t('Proposed topic','提议的话题')}
-        <input name="topic" maxlength="100" required></label>
-        <button ${busy ? 'disabled' : ''}${state.topic ? '' : ' class="primary"'}>${t('Propose topic','提议话题')}</button>
-        </form>`}
+        <input name="topic" maxlength="100" required placeholder="${t('Suggest another topic','提议一个话题')}"></label>
+        <button ${busy ? 'disabled' : ''}${state.topic ? '' : ' class="primary"'}>${t('Propose topic','提议话题')}</button></form>`}
       ${state.confirmed && !state.started ? `<div class="actions">${button('start',t('Start co-creating','开始共创'),true)}</div>` : ''}
-      ${state.started ? `<p class="badge started" role="status">${t('Co-creation started','已开始共创')}</p>` : ''}`
+      ${state.started ? `<p class="started" role="status"><span class="pair">${orb('A','sm')}${orb('B','sm')}</span>${t('Co-creation started','已开始共创')}</p>` : ''}
+      <p class="note">${t('Topics you picked while browsing stay separate. This is just for this episode.','浏览时选的话题会单独保留，这里只决定本期话题。')}</p>`
   }
   // Re-render without losing a half-typed topic or the focused control.
   function redraw() {
