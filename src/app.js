@@ -1,3 +1,4 @@
+import { brandLogo } from './brand-logo.js'
 import { liveDemo } from './live.js'
 import { liveClient } from './live-api.js'
 import { freshDemo, loadDemo, sendExchange, replyExchange, inviteEpisode, episodeAction, readyToRecord } from './demo.js'
@@ -772,7 +773,7 @@ function render() {
     : '<h1>' + t(...(pages[route] || ['Page not found', '找不到页面'])) + '</h1>'
   document.documentElement.lang = { zh: 'zh-Hans', 'zh-Hant': 'zh-Hant' }[language] || language
   app.innerHTML = `
-    <header><div class="bar"><a class="brand" href="#discover">Unburwomen</a>
+    <header><div class="bar"><a class="brand" href="#discover"><img src="${brandLogo}" alt="Unburwomen" width="612" height="132"></a>
     <nav aria-label="${t('Main navigation', '主导航')}">${Object.entries(pages).map(([id,label]) =>
       '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><div class="actions head-actions">${account.signedIn ? `<a class="button" href="#inbox"${route === 'inbox' ? ' aria-current="page"' : ''}>${t('Inbox','收件箱')}</a>` : ''}<a class="button" href="#account"${route === 'account' ? ' aria-current="page"' : ''}>${account.signedIn ? '👤 ' + esc(account.email.split('@')[0]) : t('Sign in','登录')}</a>
     <button data-open-language aria-haspopup="dialog" aria-label="${t('Change language','切换语言')}">🌐 <span lang="${language}">${languages[language]}</span></button></div></div></header>

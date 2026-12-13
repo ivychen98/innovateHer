@@ -31,7 +31,8 @@ a{color:var(--link)}
 header{background:rgba(255,250,246,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(227,214,203,.7);position:sticky;top:0;z-index:5}
 .bar,main,footer{width:min(1200px,calc(100% - 40px));margin:auto}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;flex-wrap:wrap}
-.brand{font-family:var(--serif);font-weight:700;font-size:1.5rem;color:var(--ink);text-decoration:none;letter-spacing:-.01em}
+.brand{display:block;flex:none;width:clamp(142px,28vw,196px);border-radius:8px}
+.brand img{display:block;width:100%;height:auto}
 nav,.actions,.chips{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 nav{gap:4px}
 nav a{padding:8px 14px;text-decoration:none;border-radius:18px;color:var(--muted);font-weight:600;font-size:.94rem}

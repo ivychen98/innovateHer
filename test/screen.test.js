@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
 
-const sources = await Promise.all(['data', 'resources', 'card', 'demo', 'i18n', 'live-api', 'app'].map(async name =>
+const sources = await Promise.all(['data', 'resources', 'card', 'demo', 'i18n', 'live-api', 'brand-logo', 'app'].map(async name =>
   (await readFile(new URL('../src/' + name + '.js', import.meta.url), 'utf8'))
     .replace(/^import .*$/gm, '').replace(/^export /gm, '')))
 
