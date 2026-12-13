@@ -53,6 +53,17 @@ export function liveClient() {
     }
     return refreshing
   }
+  async function rpc(name, payload) {
+    if (!session) throw new Error('Sign in required')
+    if (session.expires_at <= Date.now() / 1000 + 30) await refresh()
+    try {
+      return await request('/rest/v1/rpc/' + name, payload, session.access_token)
+    } catch (error) {
+      if (error.status !== 401) throw error
+      await refresh()
+      return request('/rest/v1/rpc/' + name, payload, session.access_token)
+    }
+  }
   return {
     get signedIn() { return Boolean(session) },
     get email() { return session?.email || '' },
@@ -67,16 +78,14 @@ export function liveClient() {
       if (token) await request('/auth/v1/logout?scope=local', {}, token).catch(() => {})
     },
     async act(action, proposedTopic, expectedTopic) {
-      if (!session) throw new Error('Sign in required')
-      if (session.expires_at <= Date.now() / 1000 + 30) await refresh()
-      const payload = { action, proposed_topic: proposedTopic ?? null, expected_topic: expectedTopic ?? null }
-      try {
-        return await request('/rest/v1/rpc/uw_hackathon_action', payload, session.access_token)
-      } catch (error) {
-        if (error.status !== 401) throw error
-        await refresh()
-        return request('/rest/v1/rpc/uw_hackathon_action', payload, session.access_token)
-      }
+      return rpc('uw_hackathon_action', { action, proposed_topic: proposedTopic ?? null, expected_topic: expectedTopic ?? null })
     },
+    // UW-30/31: outlines and booking, available once both have started co-creating.
+    async episode(action, { body, at, language, version } = {}) {
+      let zone = null
+      try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || null } catch {}
+      return rpc('uw_episode_action', { action, body: body ?? null, at: at ?? null, talk_language: language ?? null, zone, expected_version: version ?? null })
+    },
+
   }
 }

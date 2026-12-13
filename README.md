@@ -22,7 +22,7 @@ python3 scripts/acceptance-local.py   # UW-20 local walkthrough: EN/ZH, desktop 
 python3 scripts/acceptance-live.py    # two-account demo: A, B and a third account in separate sessions
 ```
 
-`acceptance-live.py` replaces Supabase with an in-memory copy of the database rules, so it never touches the real project. Verify the real project by hand with the steps below.
+`acceptance-live.py` replaces Supabase with an in-memory copy of the database rules, so it never touches the real project. To check the SQL rules themselves on an in-memory Postgres, run `npm install --no-save @electric-sql/pglite` once, then `node scripts/db-rules.mjs`. Verify the real project by hand with the steps below.
 
 See the [issue backlog](docs/mvp-issues.md) and [version control guide](docs/version-control.md).
 
@@ -41,7 +41,7 @@ Drafts and activity are stored in the current browser. Reset the walkthrough fro
 
 ### Set up a fresh Supabase project
 
-1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
+1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**), then [202612130003_episode_outline_booking.sql](supabase/migrations/202612130003_episode_outline_booking.sql) (outlines and booking, UW-30 and UW-31). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
 2. In **Authentication → Users**, create and auto-confirm `unburwomen-a@example.com` and `unburwomen-b@example.com`. Set a separate password for each test account. The existing Unburwomen project already has both test accounts.
 
 ### Run the demo
@@ -56,7 +56,10 @@ Drafts and activity are stored in the current browser. Reset the walkthrough fro
    4. B: **Accept co-creation**.
    5. Either person proposes a topic; the other selects **Confirm this topic** (the proposer cannot confirm her own).
    6. Either person selects **Start co-creating**. After reloading, both see **Co-creation started**.
+   7. Each person writes an outline. **Save outline draft** keeps it in her account (any device); the partner sees it only after **Submit outline**. **Edit my outline** reopens it.
+   8. Once both outlines are submitted, one person picks a date, time and conversation language and selects **Send booking request**. The other selects **Accept time**. Each sees the time in her own time zone.
+   9. Either person can **Cancel booking**. Suggesting a new time always needs the other person to accept again; an answer to an older request is refused.
 
-Real (Supabase): sign-in, exchange, co-creation invitation, topic and start. Simulated (local walkthrough, browser storage): cards, gifts, outlines, booking, recording and publishing. Deferred: email notifications and return links (UW-26b), real recording and public publishing.
+Real (Supabase): sign-in, exchange, co-creation invitation, topic, start, outlines and booking. Simulated (local walkthrough, browser storage): cards, gifts, recording and publishing. Deferred: email notifications and return links (UW-26b), real recording and public publishing.
 
 Exchange and co-creation notifications appear in the on-site inbox. Test accounts sign in with email and password. Returning to an invitation from an email link (UW-26b) is deferred.

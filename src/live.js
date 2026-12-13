@@ -1,4 +1,5 @@
 import { liveClient } from './live-api.js'
+import { languages } from './data.js'
 
 // Which notice to show for a failed request.
 export function problem(error, signingIn = false) {
@@ -26,7 +27,20 @@ export function progress(state) {
   if (!topic) return { step: 4, next: 'propose' }
   if (!confirmed) return { step: 4, next: myProposal ? 'wait-confirm' : 'confirm' }
   if (!started) return { step: 5, next: 'start' }
-  return { step: 6, next: 'done' }
+  const ep = state.ep
+  if (!ep?.started) return { step: 6, next: 'done' }
+  if (!ep.mySubmitted) return { step: 6, next: 'outline-write' }
+  if (!ep.partnerSubmitted) return { step: 6, next: 'outline-wait' }
+  const booking = ep.booking || {}
+  if (booking.status === 'accepted') return { step: 8, next: 'booked' }
+  if (booking.status === 'pending') return { step: 7, next: booking.mine ? 'time-wait' : 'time-answer' }
+  return { step: 7, next: 'time-propose' }
+}
+
+// Turn a date into "Wed 17 Dec, 8:00 pm" in a given time zone (falls back to the viewer's own).
+export function when(at, locale, zone) {
+  try { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: zone || undefined }).format(new Date(at)) }
+  catch { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at)) }
 }
 
 export function liveDemo(root, { t, escape, render }) {
@@ -60,6 +74,7 @@ export function liveDemo(root, { t, escape, render }) {
     ['Send exchange request','发起交换'], ['B accepts the exchange','B 接受交换'],
     ['Invite to co-create','邀请共创'], ['B accepts co-creation','B 接受共创'],
     ['Agree on a topic','共同确认话题'], ['Start co-creating','开始共创'],
+    ['Write outlines','准备提纲'], ['Book a time','预约'],
   ]
   function nextText(next) {
     const other = partner()
@@ -78,6 +93,12 @@ export function liveDemo(root, { t, escape, render }) {
       'confirm': [`${other} proposed this topic. Confirm it, or suggest a different one.`, `${other} 提议了这个话题。你可以确认，或提议另一个。`],
       'start': ['Topic agreed by both. Either of you can start co-creating.', '双方已确认话题，任一方都可以开始共创。'],
       'done': ['Co-creation started. Outlines, booking, recording and publishing continue in the local demo for now.', '已开始共创。提纲、预约、录音和发布目前在本地演示中继续体验。'],
+      'outline-write': ['Write your outline. Your partner sees it only after you submit.', '写下你的提纲。提交之后对方才能看到。'],
+      'outline-wait': [`Outline submitted. Waiting for ${other} to submit hers.`, `提纲已提交，等待 ${other} 提交她的提纲。`],
+      'time-propose': ['Both outlines are in. Propose a time to talk.', '双方提纲都已提交，来约一个时间吧。'],
+      'time-wait': [`You proposed a time. Waiting for ${other} to confirm it.`, `你提议了一个时间，等待 ${other} 确认。`],
+      'time-answer': [`${other} proposed a time. Confirm it or suggest another.`, `${other} 提议了一个时间，你可以确认或提议其他时间。`],
+      'booked': ['Time confirmed by both. Recording and publishing continue in the local demo for now.', '双方已确认时间。录音和发布目前在本地演示中继续体验。'],
     }
     return t(...texts[next])
   }
@@ -104,7 +125,7 @@ export function liveDemo(root, { t, escape, render }) {
     return `<ol class="beads" aria-label="${t('Progress','进度')}">${stepNames.map((name, index) =>
       `<li${index === step ? ' aria-current="step"' : ''}${index < step ? ' class="done"' : ''}>
         <span class="bead" aria-hidden="true">${index < step ? '✓' : index + 1}</span>${t(...name)}
-        ${index === 4 ? `<span class="both">🔒 ${t('BOTH','双方')}</span>` : ''}</li>`).join('')}</ol>`
+        ${[4, 6, 7].includes(index) ? `<span class="both">🔒 ${t('BOTH','双方')}</span>` : ''}</li>`).join('')}</ol>`
   }
   function workspace() {
     const now = progress(state)
@@ -121,7 +142,7 @@ export function liveDemo(root, { t, escape, render }) {
       ${state?.ready ? `<section class="panel steps-panel"><span class="cap">${t('Progress','进度')}</span>
         <h2>${t(`Your episode with ${partner()}`,`你和 ${partner()} 的播客`)}</h2>${steps()}
         <p class="next"><strong>${t('Next','下一步')}</strong><span>${nextText(now.next)}</span></p></section>
-        <div class="two">${inbox()}${episode()}</div>`
+        <div class="two">${inbox()}${episode()}</div>${planning()}`
         : state ? `<p>${t('Both confirmed test accounts are needed.','需要先创建并确认两个测试账号。')}</p>` : ''}`
   }
   function inbox() {
@@ -175,16 +196,78 @@ export function liveDemo(root, { t, escape, render }) {
       ${state.started ? `<p class="started" role="status"><span class="pair">${orb('A','sm')}${orb('B','sm')}</span>${t('Co-creation started','已开始共创')}</p>` : ''}
       <p class="note">${t('Topics you picked while browsing stay separate. This is just for this episode.','浏览时选的话题会单独保留，这里只决定本期话题。')}</p>`
   }
+  // UW-30 and UW-31: outlines and booking after both started co-creating.
+  function planning() {
+    if (!state.started || !state.ep) return ''
+    if (state.ep.missing) return `<p class="note">${t('Apply migration 202612130003 to use outlines and booking.','应用迁移 202612130003 后才能使用提纲和预约。')}</p>`
+    if (!state.ep.started) return ''
+    return `<div class="two plan">${outlinePanel()}${bookingPanel()}</div>`
+  }
+  function outlinePanel() {
+    const ep = state.ep
+    const mark = done => done ? t('Submitted','已提交') : t('Editing','编辑中')
+    return `<section class="panel"><span class="cap">${t('Write outlines','准备提纲')}</span><h2>${t('Episode outline','本期提纲')}</h2>
+      <div class="item">${orb(me(),'sm')}<div class="grow"><strong>${t('You','你')}</strong></div><span class="tag">${mark(ep.mySubmitted)}</span>
+        ${orb(partner(),'sm')}<div class="grow"><strong>${partner()}</strong></div><span class="tag">${mark(ep.partnerSubmitted)}</span></div>
+      ${ep.mySubmitted ? `<blockquote><small>${t('Your outline','你的提纲')}</small><span>${escape(ep.myOutline)}</span></blockquote>
+        <div class="actions">${button('ep:reopen-outline',t('Edit my outline','修改我的提纲'))}</div>`
+      : `<form id="live-outline"><label>${t('Your outline','你的提纲')}
+        <textarea name="body" maxlength="2400" placeholder="${t('What does a day in your life look like?','你的一天是什么样？')}">${escape(ep.myOutline)}</textarea></label>
+        <div class="actions"><button value="submit-outline" class="primary" ${busy ? 'disabled' : ''}>${t('Submit outline','提交提纲')}</button>
+        <button value="save-outline" ${busy ? 'disabled' : ''}>${t('Save outline draft','保存提纲草稿')}</button></div></form>`}
+      ${ep.partnerSubmitted && ep.partnerOutline != null ? `<blockquote><small>${t(`${partner()}’s outline`,`${partner()} 的提纲`)}</small><span>${escape(ep.partnerOutline)}</span></blockquote>` : ''}
+      <p class="note">${t('Both outlines are needed before recording.','录音前需要双方都提交提纲。')} ${t('Drafts are saved to your account, so you can continue on another device.','草稿保存在你的账号里，换设备也能继续写。')}</p></section>`
+  }
+  function bookingPanel() {
+    const ep = state.ep
+    const booking = ep.booking || {}
+    const locale = t('en-AU','zh-CN')
+    const ready = ep.mySubmitted && ep.partnerSubmitted
+    const states = { pending: ['Waiting for a reply','等待回应'], accepted: ['Confirmed','已确认'], declined: ['Declined','已拒绝'], cancelled: ['Cancelled','已取消'] }
+    const summary = booking.at ? `<div class="item booking"><div class="grow">
+        <strong>${escape(when(booking.at, locale, ep.myZone))}</strong>
+        <small>${t('You','你')} · ${escape(ep.myZone || '')}</small>
+        <small>${partner()} · ${ep.partnerZone ? escape(when(booking.at, locale, ep.partnerZone)) + ' · ' + escape(ep.partnerZone) : t('Time zone not shared yet','时区尚未共享')}</small>
+        <small>${t('Conversation language','对话语言')} · ${escape(languages[booking.language] || booking.language || '')}</small></div>
+        <span class="tag">${t(...(states[booking.status] || states.pending))}</span></div>` : ''
+    let controls = ''
+    if (booking.status === 'pending' && !booking.mine) controls = button('ep:accept-time',t('Accept time','接受时段'),true) + button('ep:decline-time',t('Decline time','拒绝时段'))
+    if (booking.status === 'pending' && booking.mine) controls = button('ep:cancel-time',t('Withdraw request','撤回请求'))
+    if (booking.status === 'accepted') controls = button('ep:cancel-time',t('Cancel booking','取消预约'))
+    const rescheduling = booking.status === 'accepted'
+    const form = ready && !(booking.status === 'pending' && !booking.mine) ? `<form id="live-booking">
+        <p class="label">${rescheduling ? t('Suggest a new time','提议新的时间') : t('Book a time','预约')}</p>
+        <label>${t('Date and time','日期和时间')}<input type="datetime-local" name="at" required></label>
+        <label>${t('Conversation language','对话语言')}<select name="language">${Object.entries(languages).map(([id, name]) =>
+          `<option value="${id}"${id === (booking.language || 'en') ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
+        <button class="${rescheduling ? '' : 'primary'}" ${busy ? 'disabled' : ''}>${t('Send booking request','发送预约请求')}</button>
+        ${rescheduling ? `<p class="note">${t(`A new time needs ${partner()} to confirm again.`,`新的时间需要 ${partner()} 重新确认。`)}</p>` : ''}</form>` : ''
+    return `<section class="panel"><span class="cap">${t('Book a time','预约')}</span><h2>${t('Find a time that works for both','找一个双方都方便的时间')}</h2>
+      ${ready ? '' : `<p class="note">${t('Both outlines are needed before recording.','录音前需要双方都提交提纲。')}</p>`}
+      ${summary}${controls ? `<div class="actions">${controls}</div>` : ''}${form}
+      <p class="note">${t('Booking a time isn’t agreeing to record. You’ll each be asked before recording starts.','预约时间不代表同意录音，开始录音前会分别询问你们。')}</p></section>`
+  }
+  // Read both the shared flow and, once started, the episode plan.
+  async function withEpisode(flow) {
+    if (!flow?.ready || !flow.started) return { ...flow, ep: null }
+    try { return { ...flow, ep: await api.episode('read') } }
+    catch (error) { return { ...flow, ep: error.status === 404 || error.code === 'PGRST202' ? { missing: true } : state?.ep ?? null } }
+  }
+  const load = async () => withEpisode(await api.act('read'))
   // Re-render without losing a half-typed topic or the focused control.
   function redraw() {
     if (!browser) return render()
-    const typed = root.querySelector('#live-topic input')?.value
+    const kept = ['#live-topic input', '#live-outline textarea', '#live-booking input', '#live-booking select']
+      .map(selector => [selector, root.querySelector(selector)?.value])
     const focused = document.activeElement
-    const focusKey = focused?.dataset?.liveAction || (focused?.name === 'topic' ? 'topic' : '')
+    const focusKey = focused?.dataset?.liveAction ? `[data-live-action="${focused.dataset.liveAction}"]`
+      : kept.find(([selector]) => focused && root.querySelector(selector) === focused)?.[0]
     render()
-    const input = root.querySelector('#live-topic input')
-    if (typed && input) input.value = typed
-    if (focusKey) root.querySelector(focusKey === 'topic' ? '#live-topic input' : `[data-live-action="${focusKey}"]`)?.focus()
+    for (const [selector, value] of kept) {
+      const field = root.querySelector(selector)
+      if (field && value) field.value = value
+    }
+    if (focusKey) root.querySelector(focusKey)?.focus()
   }
   async function run(job, signingIn = false) {
     if (busy) return
@@ -195,7 +278,7 @@ export function liveDemo(root, { t, escape, render }) {
       notice = problem(error, signingIn)
       if (notice === 'stale' && job.reset) notice = 'noreset'
       if (notice === 'session' && !api.signedIn) state = undefined
-      if (notice === 'stale') { try { state = await api.act('read') } catch {} }
+      if (notice === 'stale') { try { state = await load() } catch {} }
     } finally {
       busy = false
       if (onLive()) redraw()
@@ -205,7 +288,7 @@ export function liveDemo(root, { t, escape, render }) {
   async function poll() {
     if (busy || !api.signedIn || !onLive()) return
     try {
-      const latest = await api.act('read')
+      const latest = await load()
       if (busy || JSON.stringify(latest) === JSON.stringify(state)) return
       state = latest
       if (notice === 'network') notice = ''
@@ -218,7 +301,7 @@ export function liveDemo(root, { t, escape, render }) {
     window.addEventListener('focus', poll)
   }
   function refresh() {
-    if (api.signedIn) return run(async () => { state = await api.act('read') })
+    if (api.signedIn) return run(async () => { state = await load() })
   }
   root.addEventListener('click', event => {
     const action = event.target.closest('[data-live-action]')?.dataset.liveAction
@@ -234,23 +317,41 @@ export function liveDemo(root, { t, escape, render }) {
       if (action === 'logout') {
         await api.signOut()
         state = undefined
-      } else state = await api.act(action, undefined, state?.topic)
+      } else if (action.startsWith('ep:')) {
+        await api.episode(action.slice(3), { version: state?.ep?.booking?.version })
+        state = await load()
+      } else {
+        const flow = await api.act(action, undefined, state?.topic)
+        if (action === 'reset') await api.episode('reset').catch(() => {})
+        state = await withEpisode(flow)
+      }
     }
     job.reset = action === 'reset'
     run(job)
   })
   root.addEventListener('submit', event => {
-    if (!['live-login','live-topic'].includes(event.target.id)) return
+    if (!['live-login','live-topic','live-outline','live-booking'].includes(event.target.id)) return
     event.preventDefault()
     const data = new FormData(event.target)
+    if (event.target.id === 'live-outline') {
+      const body = data.get('body')
+      const action = event.submitter?.value || 'save-outline'
+      return run(async () => { await api.episode(action, { body }); state = await load() })
+    }
+    if (event.target.id === 'live-booking') {
+      const at = new Date(data.get('at'))
+      if (Number.isNaN(at.getTime())) return
+      event.target.reset()
+      return run(async () => { await api.episode('propose-time', { at: at.toISOString(), language: data.get('language') }); state = await load() })
+    }
     if (event.target.id === 'live-login') {
       run(async () => {
         await api.signIn(data.get('email').trim(), data.get('password'))
-        state = await api.act('read')
+        state = await load()
       }, true)
     } else if (data.get('topic').trim()) {
       event.target.reset()
-      run(async () => { state = await api.act('propose-topic', data.get('topic').trim(), state?.topic) })
+      run(async () => { state = await withEpisode(await api.act('propose-topic', data.get('topic').trim(), state?.topic)) })
     }
   })
   return { view, refresh, stop: () => clearInterval(timer) }

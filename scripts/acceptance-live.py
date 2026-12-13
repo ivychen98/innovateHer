@@ -20,6 +20,49 @@ def fresh():
 flow = fresh()
 
 
+def fresh_episode():
+    return {"outline": {"A": "", "B": ""}, "submitted": {"A": False, "B": False}, "zone": {"A": None, "B": None},
+            "at": None, "language": None, "by": None, "status": "none", "version": 0}
+
+
+episode = fresh_episode()
+
+
+def episode_action(who, act, p):
+    """In-memory copy of uw_episode_action (migration 202612130003)."""
+    global episode
+    if who not in ("A", "B"):
+        return 403, {"code": "42501", "message": "Access denied"}
+    if act == "reset":
+        episode = fresh_episode()
+        return 200, {"ready": True, "started": False}
+    if not flow["started"]:
+        if act != "read":
+            return 400, {"code": "P0001", "message": "Start co-creating first."}
+        return 200, {"ready": True, "started": False}
+    e, other = episode, "B" if who == "A" else "A"
+    if p.get("zone"): e["zone"][who] = p["zone"]
+    body = p.get("body") or ""
+    v = e["version"]
+    if act == "read": pass
+    elif act == "save-outline" and not e["submitted"][who]: e["outline"][who] = body
+    elif act == "submit-outline" and not e["submitted"][who] and body.strip(): e["outline"][who], e["submitted"][who] = body, True
+    elif act == "reopen-outline" and e["submitted"][who]: e["submitted"][who] = False
+    elif act == "propose-time" and p.get("at") and p.get("talk_language"):
+        e.update(at=p["at"], language=p["talk_language"], by=who, status="pending", version=v + 1)
+    elif act in ("accept-time", "decline-time") and e["status"] == "pending" and e["by"] != who and p.get("expected_version") == v:
+        e["status"] = "accepted" if act == "accept-time" else "declined"
+    elif act == "cancel-time" and (e["status"] == "accepted" or (e["status"] == "pending" and e["by"] == who)):
+        e.update(status="cancelled", version=v + 1)
+    else:
+        return 400, {"code": "P0001", "message": "The action is unavailable. Refresh and try again."}
+    return 200, {"ready": True, "started": True, "isA": who == "A", "myOutline": e["outline"][who],
+                 "mySubmitted": e["submitted"][who], "partnerSubmitted": e["submitted"][other],
+                 "partnerOutline": e["outline"][other] if e["submitted"][other] else None,
+                 "myZone": e["zone"][who], "partnerZone": e["zone"][other],
+                 "booking": {"at": e["at"], "language": e["language"], "status": e["status"], "mine": e["by"] == who, "version": e["version"]}}
+
+
 def action(who, act, proposed, expected):
     if who not in ("A", "B"):
         return 403, {"code": "42501", "message": "Access denied"}
@@ -58,6 +101,10 @@ def fake_supabase(route):
         return route.fulfill(status=400, json={"error_code": "invalid_credentials", "msg": "Invalid login credentials"})
     if req.url.endswith("/auth/v1/logout?scope=local"):
         return route.fulfill(status=204, body="")
+    if "/rpc/uw_episode_action" in req.url:
+        who = (req.headers.get("authorization") or "").replace("Bearer tok-", "")
+        status, data = episode_action(who, body.get("action"), body)
+        return route.fulfill(status=status, json=data)
     if "/rpc/uw_hackathon_action" in req.url:
         who = (req.headers.get("authorization") or "").replace("Bearer tok-", "")
         status, data = action(who, body.get("action"), body.get("proposed_topic"), body.get("expected_topic"))
@@ -83,8 +130,8 @@ def sign_in(page, email, password=PASSWORD):
 
 
 def run(lang, viewport, mobile):
-    global flow
-    flow = fresh()
+    global flow, episode
+    flow, episode = fresh(), fresh_episode()
     T = (lambda en, zh: zh) if lang == "zh" else (lambda en, zh: en)
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
@@ -134,6 +181,32 @@ def run(lang, viewport, mobile):
             expect(page.get_by_text(T("Co-creation started", "已开始共创"), exact=True)).to_be_visible(timeout=8000)
             expect(page.get_by_text(T("Saying no at work", "在工作中学会拒绝"))).to_be_visible()
             assert not re.search(r"email sent|已发邮件", page.content(), re.I)
+        # UW-30: outlines. A's draft stays on the server and is private until she submits.
+        a.locator("#live-outline textarea").fill("Intro, my first job, one thing that helps")
+        a.locator('#live-outline button[value="save-outline"]').click()
+        a.reload()
+        expect(a.locator("#live-outline textarea")).to_have_value("Intro, my first job, one thing that helps", timeout=8000)
+        b.reload()
+        expect(b.locator("#live-outline textarea")).to_be_visible(timeout=8000)
+        assert "my first job" not in b.inner_text("main"), "draft leaked before submit"
+        a.locator('#live-outline button[value="submit-outline"]').click()
+        expect(b.get_by_text("Intro, my first job, one thing that helps")).to_be_visible(timeout=8000)
+        b.locator("#live-outline textarea").fill("Saying no, small wins")
+        b.locator('#live-outline button[value="submit-outline"]').click()
+        # UW-31a: A proposes, B confirms
+        a.locator('#live-booking input[name="at"]').fill("2030-01-15T20:00", timeout=8000)
+        a.locator('#live-booking select[name="language"]').select_option("en")
+        a.locator("#live-booking button").click()
+        btn(b, "Accept time", "接受时段").click(timeout=8000)
+        expect(a.get_by_text(T("Time confirmed by both", "双方已确认时间"))).to_be_visible(timeout=8000)
+        # UW-31c: a new time needs fresh confirmation; B's page shows the new request
+        a.locator('#live-booking input[name="at"]').fill("2030-01-16T19:00")
+        a.locator("#live-booking button").click()
+        expect(btn(b, "Accept time", "接受时段")).to_be_visible(timeout=8000)
+        btn(b, "Accept time", "接受时段").click()
+        # UW-31b: either can cancel; both see it
+        btn(b, "Cancel booking", "取消预约").click(timeout=8000)
+        expect(a.get_by_text(T("Cancelled", "已取消"), exact=True)).to_be_visible(timeout=8000)
         # Reset for the next run, from B, after an in-page confirmation
         btn(b, "Reset demo for both", "为双方重置演示").click()
         btn(b, "Yes, reset for both", "确认为双方重置").click()
