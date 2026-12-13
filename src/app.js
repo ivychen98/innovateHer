@@ -198,12 +198,13 @@ const labels = {
   emailFormat: ['Enter a valid email address.','请输入有效邮箱。'],
   bioLength: ['Use at most 200 characters for your introduction.','自我介绍最多 200 个字符。'],
 }
-const listOf = (value, label) => Array.isArray(value) ? value.map(label).filter(Boolean).join(', ') : value || ''
-const placeText = value => listOf(value, id => countries[id] ? t(...countries[id]) : '')
-const speechText = value => { const text = listOf(value, id => languages[id] || ''); return text ? t('Speaks ','口语 ') + text : '' }
+const listOf = (value, label, other) => Array.isArray(value) ? [...value.map(label),
+  value.includes('other') ? (other || '').trim() : ''].filter(Boolean).join(', ') : value || ''
+const placeText = (value, other) => listOf(value, id => countries[id] ? t(...countries[id]) : '', other)
+const speechText = (value, other) => { const text = listOf(value, id => languages[id] || '', other); return text ? t('Speaks ','口语 ') + text : '' }
 function sharedCard(profile, includeAvailability = false) {
   return `<article class="partner"><span class="avatar mine" aria-hidden="true"></span><h2>${esc(profile.name)}</h2>
-    <p>${[placeText(profile.place), speechText(profile.speech)].filter(Boolean).map(esc).join(' · ')}</p>${tags(profile.topics, profile.otherTopic)}
+    <p>${[placeText(profile.place, profile.placeOther), speechText(profile.speech, profile.speechOther)].filter(Boolean).map(esc).join(' · ')}</p>${tags(profile.topics, profile.otherTopic)}
     ${profile.bio ? `<blockquote><small>${t('Original','原文')} · ${languages[profile.lang]}</small>
     <span lang="${profile.lang}">${esc(profile.bio)}</span></blockquote>` : ''}
     ${includeAvailability && profile.availability ? `<p>${t('Availability','可用时间')} · ${esc(profile.availability)}</p>` : ''}</article>`
@@ -229,9 +230,17 @@ function livePreview() {
     ${card.name || card.bio ? sharedCard(card) : `<p class="note">${t('Your card appears here as you type.','填写时，卡片会显示在这里。')}</p>`}
     <p class="note">${t('Viewers who use another language will also see a labelled translation under your original words.','使用其他语言的查看者，会在你的原文下方看到标注过的译文。')}</p>`
 }
+const otherHints = {
+  place: [['Your own place · optional','其他地区 · 选填'],['For example: Hong Kong, or a city','例如：香港，或某个城市']],
+  speech: [['Other languages · optional','其他语言 · 选填'],['For example: Cantonese, Tagalog','例如：粤语、他加禄语']],
+}
 function choices(key, items, required, label) {
+  const other = card[key].includes('other')
   return `<fieldset ${errors.includes(key) ? 'aria-invalid="true"' : ''}><legend>${t(...labels[key])} ${required}</legend>
-    <div class="chips">${Object.entries(items).map(([id, value]) => `<label><input type="checkbox" name="${key}" value="${id}" ${card[key].includes(id) ? 'checked' : ''}> <span lang="${key === 'speech' ? id : ''}">${label(value)}</span></label>`).join('')}</div>
+    <div class="chips">${Object.entries(items).map(([id, value]) => `<label><input type="checkbox" name="${key}" value="${id}" ${card[key].includes(id) ? 'checked' : ''}> <span${key === 'speech' ? ` lang="${id}"` : ''}>${label(value)}</span></label>`).join('')}
+    <label><input type="checkbox" name="${key}" value="other" ${other ? 'checked' : ''}> ${t('Other','其他')}</label></div>
+    <label id="${key}-other" ${other ? '' : 'hidden'}>${t(...otherHints[key][0])}
+    <input name="${key}Other" maxlength="40" value="${esc(card[key + 'Other'])}" placeholder="${t(...otherHints[key][1])}"></label>
     <small>${t(...hints[key])}</small></fieldset>`
 }
 function cardForm() {
@@ -527,8 +536,10 @@ app.addEventListener('click', event => {
   if (event.target.closest('[data-confirm-card]')) {
     errors = validateCard(card)
     if (!errors.length && saveCard()) {
-      const { name, place, speech, topics, otherTopic, bio, lang, availability } = card
-      const profile = { name, place, speech, topics, otherTopic: topics.includes('other') ? otherTopic : '', bio, lang, availability }
+      const { name, place, speech, topics, otherTopic, placeOther, speechOther, bio, lang, availability } = card
+      const keep = (list, text) => list.includes('other') ? text || '' : ''
+      const profile = { name, place, speech, topics, bio, lang, availability,
+        otherTopic: keep(topics, otherTopic), placeOther: keep(place, placeOther), speechOther: keep(speech, speechOther) }
       try {
         localStorage.setItem('uw-confirmed-card', JSON.stringify(profile))
         confirmedCard = profile
@@ -585,6 +596,7 @@ app.addEventListener('input', event => {
   if (event.target.form?.id !== 'my-card') return
   captureCard(event.target.form)
   app.querySelector('#other-topic')?.toggleAttribute('hidden', !card.topics.includes('other'))
+  for (const key of ['place', 'speech']) app.querySelector(`#${key}-other`)?.toggleAttribute('hidden', !card[key].includes('other'))
   const preview = app.querySelector('#card-preview')
   if (preview) preview.innerHTML = livePreview()
   for (const [key, max] of [['name', 30], ['bio', 200]]) {

@@ -1,5 +1,5 @@
 export function blankCard(language) {
-  return { name: '', place: [], speech: [], gender: '', email: '', topics: [], otherTopic: '', bio: '', availability: '', lang: language }
+  return { name: '', place: [], placeOther: '', speech: [], speechOther: '', gender: '', email: '', topics: [], otherTopic: '', bio: '', availability: '', lang: language }
 }
 export function validateCard(card) {
   const errors = []

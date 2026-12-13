@@ -52,6 +52,11 @@ def run(lang, viewport, mobile):
             page.locator(f'#my-card input[name="{name}"][value="{value}"]').locator("xpath=..").click()
         expect(page.locator("#card-preview")).to_contain_text(T("Australia, China", "澳大利亚, 中国"))
         expect(page.locator("#other-topic")).to_be_hidden()
+        for key, text in (("place", T("Hong Kong", "香港")), ("speech", T("Cantonese", "粤语"))):
+            expect(page.locator(f"#{key}-other")).to_be_hidden()
+            page.locator(f'#my-card input[name="{key}"][value="other"]').locator("xpath=..").click()
+            page.locator(f'#my-card input[name="{key}Other"]').fill(text)
+            expect(page.locator("#card-preview")).to_contain_text(text)
         page.locator('#my-card input[name="topics"][value="other"]').locator("xpath=..").click()
         page.locator('#my-card input[name="otherTopic"]').fill(T("Returning to study", "重返校园"))
         expect(page.locator("#card-preview")).to_contain_text(T("Returning to study", "重返校园"))
