@@ -58,3 +58,5 @@ fieldset{border:1px solid var(--line);border-radius:12px;margin:10px 0}
 #live-topic input{width:100%}
 .badge.started{background:#dcebd6;font-size:1rem;padding:6px 14px;font-weight:650}
 @media(max-width:600px){.panel .actions button,.panel .actions .button,#live-login button,#live-topic button{flex:1 1 100%;min-height:44px}.live-steps li{font-size:.8rem}}
+.reset{flex-basis:100%;border-top:1px solid var(--line);padding-top:10px}
+.live-bar>.actions:last-child{flex-basis:100%}

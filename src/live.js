@@ -3,9 +3,10 @@ import { liveClient } from './live-api.js'
 // Which notice to show for a failed request.
 export function problem(error, signingIn = false) {
   if (!error?.status) return 'network'
+  if (error.code === '42501') return 'denied'
   if (signingIn) return [400, 401, 422].includes(error.status) ? 'login' : 'action'
   if (error.status === 401) return 'session'
-  if (error.code === '42501' || error.status === 403) return 'denied'
+  if (error.status === 403) return 'denied'
   if (error.code === 'P0001') return 'stale'
   return 'action'
 }
@@ -35,6 +36,7 @@ export function liveDemo(root, { t, escape, render }) {
   let busy = false
   let notice = ''
   let timer
+  let confirmingReset = false
   const onLive = () => !browser || window.location.hash === '#live'
   const button = (action, label, primary = false) =>
     `<button type="button" data-live-action="${action}" ${primary ? 'class="primary"' : ''} ${busy ? 'disabled' : ''}>${label}</button>`
@@ -52,6 +54,7 @@ export function liveDemo(root, { t, escape, render }) {
     denied: ['This account is not one of the two test accounts for this demo.', '这个账号不是本演示的两个测试账号之一。'],
     stale: ['The other person already changed this step. The latest status is shown below.', '对方刚刚更新了这一步，下面已显示最新状态。'],
     action: ['Something went wrong. Refresh and try again.', '操作没有完成。请刷新状态后重试。'],
+    noreset: ['Reset is not available yet. Apply the latest database migration first.', '暂时无法重置。请先在数据库应用最新迁移。'],
   }
   const stepNames = [
     ['Send exchange request','发起交换'], ['B accepts the exchange','B 接受交换'],
@@ -105,7 +108,11 @@ export function liveDemo(root, { t, escape, render }) {
     const now = progress(state)
     return `<section class="panel live-bar"><div>${who}${api.email ? `<small>${escape(api.email)}</small>` : ''}</div>
       <div class="actions">${button('read',t('Refresh inbox','刷新收件箱'))}${button('logout',t('Sign out','退出登录'))}</div>
-      <small class="live-sync">${t('Updates automatically every few seconds.','页面每隔几秒自动更新。')}</small></section>
+      <small class="live-sync">${t('Updates automatically every few seconds.','页面每隔几秒自动更新。')}</small>
+      ${state?.ready ? (confirmingReset ? `<div class="reset" role="group" aria-label="${t('Reset demo','重置演示')}">
+        <p>${t('Reset the shared demo for both A and B? Everything goes back to the first step.','要为 A 和 B 重置共享演示吗？所有进度会回到第一步。')}</p>
+        <div class="actions">${button('reset',t('Yes, reset for both','确认为双方重置'),true)}${button('cancel-reset',t('Cancel','取消'))}</div></div>`
+        : `<div class="actions">${button('ask-reset',t('Reset demo for both','为双方重置演示'))}</div>`) : ''}</section>
       ${busy ? `<p role="status">${t('Updating…','更新中…')}</p>` : ''}
       ${state?.ready ? steps() + `<p class="next"><strong>${t('Next','下一步')}</strong> · ${nextText(now.next)}</p>` + inbox() + episode()
         : state ? `<p>${t('Both confirmed test accounts are needed.','需要先创建并确认两个测试账号。')}</p>` : ''}`
@@ -167,6 +174,7 @@ export function liveDemo(root, { t, escape, render }) {
     redraw()
     try { await job() } catch (error) {
       notice = problem(error, signingIn)
+      if (notice === 'stale' && job.reset) notice = 'noreset'
       if (notice === 'session' && !api.signedIn) state = undefined
       if (notice === 'stale') { try { state = await api.act('read') } catch {} }
     } finally {
@@ -195,12 +203,21 @@ export function liveDemo(root, { t, escape, render }) {
   root.addEventListener('click', event => {
     const action = event.target.closest('[data-live-action]')?.dataset.liveAction
     if (!action) return
-    run(async () => {
+    if (action === 'ask-reset' || action === 'cancel-reset') {
+      confirmingReset = action === 'ask-reset'
+      redraw()
+      root.querySelector(`[data-live-action="${confirmingReset ? 'cancel-reset' : 'ask-reset'}"]`)?.focus()
+      return
+    }
+    confirmingReset = false
+    const job = async () => {
       if (action === 'logout') {
         await api.signOut()
         state = undefined
       } else state = await api.act(action, undefined, state?.topic)
-    })
+    }
+    job.reset = action === 'reset'
+    run(job)
   })
   root.addEventListener('submit', event => {
     if (!['live-login','live-topic'].includes(event.target.id)) return
