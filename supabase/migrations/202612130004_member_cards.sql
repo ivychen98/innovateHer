@@ -35,7 +35,8 @@ revoke all on public.uw_cards from public, anon, authenticated;
 grant select, delete on public.uw_cards to authenticated;
 grant insert (owner, nickname, places, place_other, languages, language_other, gender, topics, topic_other,
   bio, bio_lang, availability, show_in_discover) on public.uw_cards to authenticated;
-grant update (nickname, places, place_other, languages, language_other, gender, topics, topic_other,
+-- owner is listed because an upsert sets every sent column; row level security keeps it equal to auth.uid().
+grant update (owner, nickname, places, place_other, languages, language_other, gender, topics, topic_other,
   bio, bio_lang, availability, show_in_discover, updated_at) on public.uw_cards to authenticated;
 
 drop policy if exists "Owners read their card" on public.uw_cards;

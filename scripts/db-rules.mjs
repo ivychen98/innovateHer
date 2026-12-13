@@ -61,6 +61,8 @@ await flow('A','reset'); a = await ep('A','reset'); a = await ep('A','read'); ok
 const disc = who => rows(who, `select * from public.uw_discover()`)
 
 ok(!(await rows('ivy', `insert into public.uw_cards (nickname) values ('Ivy')`)).error, 'Ivy saves a draft')
+ok(!(await rows('ivy', `insert into public.uw_cards (owner, nickname) values ($1, 'Ivy') on conflict (owner) do update set owner = excluded.owner, nickname = excluded.nickname`, [ids.ivy])).error, 'Ivy saves again with an upsert, as the site does')
+ok((await rows('ivy', `update public.uw_cards set owner = $1`, [ids.mia])).error, 'cannot hand the card to someone else')
 ok((await rows('ivy', `insert into public.uw_cards (owner, nickname) values ($1, 'Fake')`, [ids.mia])).error, 'cannot create a card for someone else')
 ok((await rows('ivy', `update public.uw_cards set published = '{}'::jsonb`)).error, 'cannot write the published snapshot directly')
 ok((await rows('mia', `select * from public.uw_cards`)).length === 0, 'Mia cannot read Ivy’s draft')
