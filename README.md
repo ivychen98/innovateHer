@@ -1,37 +1,45 @@
 # Unburwomen
 
-通过个人卡片认识播客共创伙伴。当前网站从 M1 本地双人演示开始。
+Unburwomen helps women meet potential podcast collaborators through personal cards. The site includes a local walkthrough and a Supabase-backed demo for two test accounts.
 
-## 启动
+## Run locally
 
-需要 Node.js 22 或更新版本，无需安装依赖。
+Use Node.js 22 or later. No dependency installation is required.
 
 ```sh
 npm run dev
 ```
 
-打开 <http://127.0.0.1:5173>。用 `npm run build` 生成 `dist/`，再用 `npm run preview` 在 <http://127.0.0.1:4173> 检查构建结果。
+Open <http://127.0.0.1:5173>. If port 5173 is in use, run `PORT=5175 npm run dev` and open <http://127.0.0.1:5175>.
 
-[Issue 顺序和验收](docs/mvp-issues.md) · [版本管理](docs/version-control.md)
+Run `npm run build` to generate `dist/` and `npm run preview` to preview the build at <http://127.0.0.1:4173>. Run `npm test` to check state transitions, page rendering, and the Supabase client flow. UW-20 desktop and mobile browser acceptance testing is still pending.
 
-## 本地演示
+See the [issue backlog](docs/mvp-issues.md) and [version control guide](docs/version-control.md).
 
-1. 选择界面语言，从发现页打开任意演示成员。
-2. 点击「交换卡片」，填写虚构资料，例如 `you@example.com`，预览并确认后发送演示邀请。
-3. 在收件箱切换为该成员（B），接受并分享卡片。切换回 A，发出共创邀请。
-4. 在播客页切换为 B，接受共创；一方提议话题，另一方确认。
-5. 各自提交提纲。A 发出预约，B 确认。双方分别同意录音后，模拟录制。
-6. 双方批准同一版本，进行演示审核并演示发布。更新版本会清除旧审批。
+## Local walkthrough
 
-演示草稿和活动保存在当前浏览器。收件箱或播客页可重置演示活动。使用虚构资料。地区资源当前显示未核验空态。
+1. Choose a language and open any demo member in **Discover**.
+2. Select **Exchange cards**, enter fictional details such as `you@example.com`, preview your card, and send the demo invitation.
+3. In the inbox, switch to member B and accept the exchange. Switch back to A and invite B to co-create.
+4. On the **Episodes** page, switch to B and accept the invitation. One participant proposes a topic and the other confirms it.
+5. Both participants submit an outline. A proposes a time and B accepts it. Both consent to recording before starting the simulated recording.
+6. Both participants approve the same version, run the demo review, and publish the demo. A revised version requires fresh approval.
 
-运行 `npm test` 检查状态转换和页面渲染逻辑。UW-20 的桌面与手机浏览器验收仍待完成。
+Drafts and activity are stored in the current browser. Reset the walkthrough from **Inbox** or **Episodes**. Use fictional details throughout. The support directory displays an empty state until resources are verified.
 
-## 黑客松双账号演示（Supabase）
+## Two-account hackathon demo with Supabase
 
-1. 在 Unburwomen Supabase 项目中运行 `supabase/migrations/202612130001_exchange_and_cocreation.sql`。
-2. 在 Authentication → Users 中手动创建并自动确认 `unburwomen-a@example.com` 和 `unburwomen-b@example.com`。分别设置密码，并在演示时使用两个独立浏览器会话登录。此处使用的是专用测试身份。
-3. 打开站点的「双账号演示」。A 发起交换，B 刷新站内收件箱并接受。A 发出共创邀请，B 刷新并接受。
-4. 一方提议播客话题，另一方刷新并确认。任一方点击「开始共创」，另一方刷新后可看到同一状态。
+### Set up a fresh Supabase project
 
-UW-26b 邮件回访延后。演示流程只写入站内状态，登录只使用已确认账号的邮箱和密码。这个入口使用专用 A/B 流程，原本地演示入口仍可浏览。
+1. Apply [the Supabase migration](supabase/migrations/202612130001_exchange_and_cocreation.sql). If using a different project, update the project URL and public key in [the browser client](src/live-api.js).
+2. In **Authentication → Users**, create and auto-confirm `unburwomen-a@example.com` and `unburwomen-b@example.com`. Set a separate password for each test account. The existing Unburwomen project already has the migration and both test accounts.
+
+### Run the demo
+
+1. Open **Two-account demo** (`/#live`) in two separate browser sessions, such as a regular window and a private window. Sign in as A in one session and B in the other.
+2. A sends a card exchange request. B selects **Refresh inbox** and accepts it.
+3. A selects **Invite B to co-create**. B refreshes the inbox and accepts the invitation.
+4. One participant proposes a topic. The other refreshes and selects **Confirm this topic**.
+5. Either participant selects **Start co-creating**. After refreshing, both see **Co-creation started**.
+
+Exchange and co-creation notifications appear in the on-site inbox. Test accounts sign in with email and password. Returning to an invitation from an email link (UW-26b) is deferred.
