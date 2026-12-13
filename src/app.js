@@ -14,7 +14,7 @@ const pages = {
 let savedLanguage
 try { savedLanguage = localStorage.getItem('uw-language') } catch {}
 // Interface languages with full menus; the rest of the 15 card languages are listed as coming soon.
-const interfaceLanguages = ['en', 'zh', 'zh-Hant', 'ko', 'ja', 'es']
+const interfaceLanguages = ['en', 'zh', 'zh-Hant', 'ko', 'ja', 'es', 'vi', 'hi']
 let language = interfaceLanguages.includes(savedLanguage) ? savedLanguage : 'en'
 let firstVisit = !interfaceLanguages.includes(savedLanguage)
 let languageOpen = false
@@ -494,9 +494,9 @@ function render() {
       const ready = interfaceLanguages.includes(id)
       return `<button data-language="${id}" aria-pressed="${!firstVisit && language === id}" ${ready ? '' : 'disabled'}>
       <strong lang="${id}">${name}</strong><small>${firstVisit ? languageNames[id][0] : t(...languageNames[id])}${ready ? '' : ' · ' + (firstVisit ? 'Coming soon' : t('Coming soon','即将支持'))}</small></button>` }).join('')}</div>
-    <p class="note">${firstVisit ? 'Menus are available in English, 简体中文, 繁體中文, 한국어, 日本語 and Español for now. Other languages are coming soon. · 目前菜单支持 English、简体中文、繁體中文、한국어、日本語 和 Español，其他语言即将支持。'
-      : t('Menus are available in English, 简体中文, 繁體中文, 한국어, 日本語 and Español for now. Other languages are coming soon.','目前菜单支持 English、简体中文、繁體中文、한국어、日本語 和 Español，其他语言即将支持。')}</p>
-    ${['zh-Hant','ko','ja','es'].includes(language) ? `<p class="note">${t('Machine translated, awaiting review by native speakers.','机器翻译，待母语者校对。')}</p>` : ''}
+    <p class="note">${firstVisit ? 'Menus are available in English, 简体中文, 繁體中文, 한국어, 日本語, Español, Tiếng Việt and हिन्दी for now. Other languages are coming soon. · 目前菜单支持 English、简体中文、繁體中文、한국어、日本語、Español、Tiếng Việt 和 हिन्दी，其他语言即将支持。'
+      : t('Menus are available in English, 简体中文, 繁體中文, 한국어, 日本語, Español, Tiếng Việt and हिन्दी for now. Other languages are coming soon.','目前菜单支持 English、简体中文、繁體中文、한국어、日本語、Español、Tiếng Việt 和 हिन्दी，其他语言即将支持。')}</p>
+    ${!['en','zh'].includes(language) ? `<p class="note">${t('Machine translated, awaiting review by native speakers.','机器翻译，待母语者校对。')}</p>` : ''}
     ${firstVisit ? '' : `<div class="actions"><button data-close-language>${t('Close','关闭')}</button></div>`}</dialog>
   `
   if (firstVisit || languageOpen) {

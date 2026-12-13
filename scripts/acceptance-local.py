@@ -26,10 +26,10 @@ def run(lang, viewport, mobile):
         page.locator("dialog").get_by_role("button", name="简体中文" if lang == "zh" else "English").click()
         page.reload()
         expect(page.get_by_role("heading", name=T("Find someone to talk with.", "找一个可以聊聊的人。"))).to_be_visible()
-        # All 15 languages are listed; six have menus, the rest are marked coming soon
+        # All 15 languages are listed; eight have menus, the rest are marked coming soon
         page.locator("[data-open-language]").click()
         expect(page.locator("dialog [data-language]")).to_have_count(15)
-        expect(page.locator("dialog [data-language]:disabled")).to_have_count(9)
+        expect(page.locator("dialog [data-language]:disabled")).to_have_count(7)
         page.locator('dialog [data-language="ko"]').click()
         expect(page.get_by_role("heading", name="함께 이야기할 사람을 찾아보세요.")).to_be_visible()
         expect(page.locator("[data-open-language]")).to_contain_text("한국어")

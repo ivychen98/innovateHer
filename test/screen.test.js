@@ -65,12 +65,13 @@ test('episode planning renders the shared topic, time zones and gated recording 
   assert.match(app.innerHTML, /data-episode-action="record" data-member="mina" disabled/)
 })
 
-test('interface switches to Traditional Chinese, Korean, Japanese and Spanish, with filled-in values', () => {
-  const expected = { 'zh-Hant': '找一個可以聊聊的人。', ko: '함께 이야기할 사람을 찾아보세요.', ja: '話せる相手を見つけよう。', es: 'Encuentra a alguien con quien hablar.' }
+test('interface switches to Traditional Chinese, Korean, Japanese, Spanish, Vietnamese and Hindi, with filled-in values', () => {
+  const expected = { 'zh-Hant': '找一個可以聊聊的人。', ko: '함께 이야기할 사람을 찾아보세요.', ja: '話せる相手を見つけよう。', es: 'Encuentra a alguien con quien hablar.', vi: 'Tìm một người để trò chuyện.', hi: 'बात करने के लिए किसी को खोजें।' }
   for (const [code, heading] of Object.entries(expected)) {
     const { app } = screen('#discover', code)
     assert.ok(app.innerHTML.includes(heading), code)
   }
   assert.match(screen('#discover', 'ko').app.innerHTML, /데모 파트너 4명 표시 중/)
   assert.match(screen('#discover', 'es').app.innerHTML, /Mostrando 4 compañeras de demostración/)
+  assert.match(screen('#discover', 'hi').app.innerHTML, /4 डेमो साथी दिख रही हैं/)
 })
