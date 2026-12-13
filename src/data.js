@@ -15,3 +15,10 @@ export const members = [
   { id: 'aiko', name: 'Aiko', place: ['Osaka, Japan', '日本大阪'], region: 'asia', speech: ['ja'], topics: ['study','money'], lang: 'ja', bio: '大学院とアルバイトの両立について話したいです。', translations: { en: 'I’d like to talk about balancing graduate school and a part-time job.' }, time: 'evenings', experience: 'different', zone: 'Asia/Tokyo' },
   { id: 'grace', name: 'Grace', place: ['Nairobi, Kenya', '肯尼亚内罗毕'], region: 'africa', speech: ['en','sw'], topics: ['study','money'], lang: 'en', bio: 'Final-year student juggling a part-time job. Happy to talk about money worries.', translations: { zh: '我是一名兼顾兼职的毕业年级学生，愿意聊聊经济上的烦恼。' }, time: 'weekends', experience: 'similar', zone: 'Africa/Nairobi' },
 ]
+
+// Interface menus are translated into English and Simplified Chinese; other choices show English menus for now.
+export const languageNames = {
+  en: ['English','英语'], zh: ['Chinese (Simplified)','简体中文'], 'zh-Hant': ['Chinese (Traditional)','繁体中文'], ko: ['Korean','韩语'],
+  ja: ['Japanese','日语'], es: ['Spanish','西班牙语'], fr: ['French','法语'], pt: ['Portuguese','葡萄牙语'], de: ['German','德语'],
+  vi: ['Vietnamese','越南语'], th: ['Thai','泰语'], id: ['Indonesian','印度尼西亚语'], hi: ['Hindi','印地语'], ar: ['Arabic','阿拉伯语'], sw: ['Swahili','斯瓦希里语'],
+}

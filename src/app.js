@@ -1,7 +1,7 @@
 import { liveDemo } from './live.js'
 import { freshDemo, loadDemo, sendExchange, replyExchange, inviteEpisode, episodeAction, readyToRecord } from './demo.js'
 import { blankCard, validateCard } from './card.js'
-import { members, topics, regions, languages } from './data.js'
+import { members, topics, regions, languages, languageNames } from './data.js'
 const app = document.querySelector('#app')
 const pages = {
   discover: ['Discover', '发现'],
@@ -13,7 +13,8 @@ const pages = {
 let savedLanguage
 try { savedLanguage = localStorage.getItem('uw-language') } catch {}
 let language = savedLanguage === 'zh' ? 'zh' : 'en'
-let firstVisit = !['en', 'zh'].includes(savedLanguage)
+let firstVisit = !(savedLanguage in languages)
+let languageOpen = false
 const t = (en, zh) => language === 'zh' ? zh : en
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -460,7 +461,7 @@ function render() {
   app.innerHTML = `
     <header><div class="bar"><a class="brand" href="#discover">Unburwomen</a>
     <nav aria-label="${t('Main navigation', '主导航')}">${Object.entries(pages).map(([id,label]) =>
-      '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><button data-language="${t('zh', 'en')}" lang="${t('zh-Hans', 'en')}">${t('简体中文', 'English')}</button></div></header>
+      '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><button data-open-language aria-haspopup="dialog" aria-label="${t('Change language','切换语言')}">🌐 <span lang="${savedLanguage || language}">${languages[savedLanguage] || languages[language]}</span></button></div></header>
     <main id="main">${['inbox','episodes','card'].includes(route) ? `<aside class="panel actions" aria-label="${t('Demo controls','演示控制')}">
     <span class="badge">${t('Local demo','本地演示')}</span>
     <label>${t('Act as','当前身份')} <select data-actor>${options({ self: ['A · You','A · 你'], ...Object.fromEntries(members.map(member => [member.id, 'B · ' + member.name])) },actor)}</select></label>
@@ -469,13 +470,23 @@ function render() {
     ${demoError ? `<p role="alert">${t('Could not save. Try again.','保存失败，请重试。')}</p>` : ''}${content}</main><footer><div class="section-head"><strong>Unburwomen</strong>
     <a href="#support">${t('Support resources','支持资源')}</a></div>
     <small>${t('A place to meet and talk. For counselling or urgent help, reach a local service.','这里提供认识伙伴与交流的空间。如需咨询或紧急援助，请联系当地服务。')}</small></footer>
-    <dialog aria-labelledby="language-title"><h2 id="language-title">Choose your language · 选择界面语言</h2>
-    <div class="actions"><button data-language="en" lang="en">English</button>
-    <button data-language="zh" lang="zh-Hans">简体中文</button></div></dialog>
+    <dialog aria-labelledby="language-title"><div class="who"><span class="orb lav md" aria-hidden="true"></span><div>
+    <span class="cap">${firstVisit ? 'First visit · 首次访问' : t('Language','语言')}</span>
+    <h2 id="language-title">${firstVisit ? 'Choose your language · 选择语言' : t('Choose your language','选择语言')}</h2></div></div>
+    <p class="note">${firstVisit ? 'Used for menus, guidance and buttons. Cards always keep the language their owner wrote them in. · 用于菜单、提示和按钮。卡片始终保留作者原文。'
+      : t('Used for menus, guidance and buttons. Cards always keep the language their owner wrote them in.','用于菜单、提示和按钮。卡片始终保留作者原文。')}</p>
+    <div class="lang-grid">${Object.entries(languages).map(([id, name]) => `<button data-language="${id}" aria-pressed="${(savedLanguage || '') === id}">
+      <strong lang="${id}">${name}</strong><small>${firstVisit ? languageNames[id][0] : t(...languageNames[id])}</small></button>`).join('')}</div>
+    <p class="note">${firstVisit ? 'Menus are available in English and 简体中文 for now. Other choices show English menus until a translation is ready. · 目前菜单只有英文和简体中文，选择其他语言时暂以英文显示。'
+      : t('Menus are available in English and 简体中文 for now. Other choices show English menus until a translation is ready.','目前菜单只有英文和简体中文，选择其他语言时暂以英文显示。')}</p>
+    ${firstVisit ? '' : `<div class="actions"><button data-close-language>${t('Close','关闭')}</button></div>`}</dialog>
   `
-  if (firstVisit) {
+  if (firstVisit || languageOpen) {
     const dialog = app.querySelector('dialog')
-    dialog.addEventListener('cancel', event => event.preventDefault())
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault()
+      if (!firstVisit) { languageOpen = false; render() }
+    })
     dialog.showModal()
   }
 }
@@ -557,16 +568,27 @@ app.addEventListener('click', event => {
     render()
     app.querySelector('[data-filter="topic"]').focus()
   }
+  if (event.target.closest('[data-open-language]') || event.target.closest('[data-close-language]')) {
+    const forms = preserveFormValues()
+    languageOpen = Boolean(event.target.closest('[data-open-language]'))
+    render()
+    restoreFormValues(forms)
+    if (!languageOpen) app.querySelector('[data-open-language]')?.focus()
+    return
+  }
   const option = event.target.closest('[data-language]')
   if (option) {
     const forms = firstVisit ? [] : preserveFormValues()
-    language = option.dataset.language
-    if (firstVisit && !card.name && !card.bio) card.lang = language
+    const choice = option.dataset.language
+    language = choice === 'zh' ? 'zh' : 'en'
+    if (firstVisit && !card.name && !card.bio) card.lang = choice
     firstVisit = false
-    try { localStorage.setItem('uw-language', language) } catch {}
-    savedLanguage = language
+    languageOpen = false
+    try { localStorage.setItem('uw-language', choice) } catch {}
+    savedLanguage = choice
     render()
     restoreFormValues(forms)
+    app.querySelector('[data-open-language]')?.focus()
   }
 })
 app.addEventListener('submit', event => {
