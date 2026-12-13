@@ -729,7 +729,8 @@ function support() {
 
 let live
 function render() {
-  const [route = 'discover', id, step] = (location.hash.slice(1) || 'discover').split('/')
+  const [requestedRoute, id, step] = (location.hash.slice(1) || 'discover').split('/')
+  const route = requestedRoute === 'accoun' ? 'account' : requestedRoute
   if (route === 'live') live ??= liveDemo(app, { t, escape: esc, render, api: account })
   const content = route === 'live' ? live.view() : route === 'discover'
     ? discovery(id, step)

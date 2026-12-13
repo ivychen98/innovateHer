@@ -26,6 +26,12 @@ function screen(hash, language = 'en', state) {
   return { app, location, listeners, document }
 }
 
+test('the shared truncated account link still opens the login form', () => {
+  for (const hash of ['#account', '#accoun']) {
+    assert.match(screen(hash).app.innerHTML, /id="account-form"/)
+  }
+})
+
 test('discovery preserves topic and region filters after visiting a detail route', () => {
   const { app, location, listeners } = screen('#discover', 'zh')
   assert.match(app.innerHTML, /为你推荐/)

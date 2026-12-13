@@ -26,6 +26,8 @@ python3 scripts/acceptance-live.py        # two-account demo, member pairs, bloc
 
 See the [issue backlog](docs/mvp-issues.md) and [version control guide](docs/version-control.md).
 
+Use [Sign in](http://127.0.0.1:5175/#account) to try the member experience, or [Two-account demo](http://127.0.0.1:5175/#live) for the guided A/B walkthrough. These local links use port 5175.
+
 ## Local walkthrough
 
 1. Choose a language and open any demo member in **Discover**.
@@ -41,7 +43,7 @@ Drafts and activity are stored in the current browser. Reset the walkthrough fro
 
 ### Set up a fresh Supabase project
 
-1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**), then [202612130003_episode_outline_booking.sql](supabase/migrations/202612130003_episode_outline_booking.sql) (outlines and booking, UW-30 and UW-31), then [202612130004_member_cards.sql](supabase/migrations/202612130004_member_cards.sql) (accounts' cards and Discover, UW-23 and UW-24), then [202612130005_member_pairs.sql](supabase/migrations/202612130005_member_pairs.sql) (exchange to booking between any two members), then [202612130006_block_report.sql](supabase/migrations/202612130006_block_report.sql) (block and report, UW-34), then [202612130007_recording_room.sql](supabase/migrations/202612130007_recording_room.sql) (recording room, UW-35). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
+1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**), then [202612130003_episode_outline_booking.sql](supabase/migrations/202612130003_episode_outline_booking.sql) (outlines and booking, UW-30 and UW-31), then [202612130004_member_cards.sql](supabase/migrations/202612130004_member_cards.sql) (accounts' cards and Discover, UW-23 and UW-24), then [202612130005_member_pairs.sql](supabase/migrations/202612130005_member_pairs.sql) (exchange to booking between any two members), then [202612130006_block_report.sql](supabase/migrations/202612130006_block_report.sql) (block and report, UW-34), then [202612130007_recording_room.sql](supabase/migrations/202612130007_recording_room.sql) (recording room, UW-37 through UW-39). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
 2. In **Authentication → Users**, create and auto-confirm `unburwomen-a@example.com` and `unburwomen-b@example.com`. Set a separate password for each test account. The existing Unburwomen project already has both test accounts.
 
 ### Accounts and member cards (UW-21, UW-23, UW-24)
@@ -62,7 +64,7 @@ Every card other than your own has a **•••** menu:
 - **Block** works both ways: neither member sees the other in Discover, the inbox or on a member page, and neither can send requests or change their shared episode. The blocked member is not told; to her the card is simply unavailable. Blocking needs an account; demo members are blocked on this device only.
 - **Report…** asks for a reason (made me uncomfortable, fake or misleading card, asked for private details, something else) and optional details, and can block at the same time. Reports are stored in `uw_reports` for review in the Supabase dashboard. Members can write reports but never read them, so the reported member cannot learn who reported her. One report per member per day is kept.
 
-### Recording room (UW-35)
+### Recording room
 
 When both outlines are submitted and both members have confirmed a time, the member page shows a **Recording room**:
 
@@ -89,6 +91,6 @@ The call uses a public STUN server and no TURN relay, so a few strict networks (
    8. Once both outlines are submitted, one person picks a date, time and conversation language and selects **Send booking request**. The other selects **Accept time**. Each sees the time in her own time zone.
    9. Either person can **Cancel booking**. Suggesting a new time always needs the other person to accept again; an answer to an older request is refused.
 
-Real (Supabase): sign-in, exchange, co-creation invitation, topic, start, outlines and booking. Simulated (local walkthrough, browser storage): cards, gifts, recording and publishing. Deferred: email notifications and return links (UW-26b), real recording and public publishing.
+The Supabase walkthrough covers sign-in, exchange, co-creation, outlines and booking. The separate member recording room supports a live call and local recording as described above. The local walkthrough simulates recording and publishing. Public publishing is deferred.
 
 Exchange and co-creation notifications appear in the on-site inbox. Test accounts sign in with email and password. Returning to an invitation from an email link (UW-26b) is deferred.
