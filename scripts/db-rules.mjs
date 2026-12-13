@@ -10,10 +10,10 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 create role anon; create role authenticated;
 grant usage on schema public, auth to anon, authenticated;
 grant select on auth.users to authenticated;
-insert into auth.users (email, email_confirmed_at) values ('unburwomen-a@example.com', now()), ('unburwomen-b@example.com', now()), ('someone@example.com', now()), ('ivy@example.com', now()), ('mia@example.com', now());
+insert into auth.users (email, email_confirmed_at) values ('unburwomen-a@example.com', now()), ('unburwomen-b@example.com', now()), ('someone@example.com', now()), ('ivy@example.com', now()), ('mia@example.com', now()), ('judge@example.com', now()), ('eve@example.com', now()), ('shy@example.com', now());
 `)
 const m = 'supabase/migrations/'
-for (const f of ['202612130001_exchange_and_cocreation.sql','202612130002_demo_reset.sql','202612130003_episode_outline_booking.sql','202612130004_member_cards.sql'])
+for (const f of ['202612130001_exchange_and_cocreation.sql','202612130002_demo_reset.sql','202612130003_episode_outline_booking.sql','202612130004_member_cards.sql','202612130005_member_pairs.sql'])
   await db.exec(readFileSync(new URL('../' + m + f, import.meta.url), 'utf8'))
 const ids = Object.fromEntries((await db.query(`select email, id from auth.users`)).rows.map(r => [r.email.startsWith('unburwomen-') ? r.email.split('-')[1][0].toUpperCase() : r.email.startsWith('someone') ? 'X' : r.email.split('@')[0], r.id]))
 async function rows(who, sql, params = []) {
@@ -85,3 +85,57 @@ await rows('ivy', `update public.uw_cards set show_in_discover = false`)
 ok((await disc('mia')).length === 0, 'hiding removes the card from Discover at once (UW-32a)')
 ok((await rows('mia', `update public.uw_cards set show_in_discover = true where owner = $1 returning owner`, [ids.ivy])).length === 0, 'Mia cannot change Ivy’s card')
 ok(!(await rows('ivy', `delete from public.uw_cards`)).error && (await rows('ivy', `select * from public.uw_cards`)).length === 0, 'Ivy can delete her card')
+
+// UW-09b to UW-31 between any two members
+{
+const act = (who, partner, a, topic = null, exp = null) => rows(who, `select public.uw_pair_action($1,$2,$3,$4) r`, [ids[partner], a, topic, exp]).then(r => r.error ? r : r[0].r)
+const ep = (who, partner, a, o = {}) => rows(who, `select public.uw_pair_episode($1,$2,$3,$4,$5,$6,$7) r`, [ids[partner], a, o.body ?? null, o.at ?? null, o.lang ?? null, o.zone ?? null, o.v ?? null]).then(r => r.error ? r : r[0].r)
+const card = async (who, show) => {
+  await rows(who, `insert into public.uw_cards (nickname, places, languages, gender, availability) values ($1, '{au}', '{en}', 'woman', 'Weekends')`, [who])
+  await rows(who, `select public.uw_confirm_card()`)
+  if (show) await rows(who, `update public.uw_cards set show_in_discover = true`)
+}
+await rows('ivy', `delete from public.uw_cards`)
+await card('ivy', true); await card('shy', false)
+await rows('judge', `insert into public.uw_cards (nickname) values ('Judge')`)
+
+ok((await act(null, 'ivy', 'read')).error, 'visitors cannot use pair actions')
+ok((await act('judge', 'judge', 'read')).error, 'cannot pair with yourself')
+ok((await act('judge', 'shy', 'read')).error?.includes('available'), 'hidden card cannot be opened')
+let j = await act('judge', 'ivy', 'read')
+ok(j.exchange === 'none' && j.partner.nickname === 'ivy' && !('availability' in j.partner) && !j.myCardReady, 'judge sees Ivy public card, no availability')
+ok((await act('judge', 'ivy', 'send-exchange')).error?.includes('card_required'), 'sending needs your own confirmed card (UW-09)')
+ok((await act('judge', 'shy', 'send-exchange')).error, 'cannot request a hidden member')
+await rows('judge', `update public.uw_cards set places='{cn}', languages='{zh}', gender='woman', availability='Evenings'`); await rows('judge', `select public.uw_confirm_card()`)
+j = await act('judge', 'ivy', 'send-exchange'); ok(j.exchange === 'pending' && j.exchangeMine, 'judge sends request (UW-09b)')
+ok((await act('judge', 'ivy', 'send-exchange')).error, 'duplicate request refused')
+let i = await act('ivy', 'judge', 'read'); ok(i.exchange === 'pending' && !i.exchangeMine && i.partner?.nickname === 'Judge' && !('availability' in i.partner), 'Ivy sees request and judge card although judge is not shown (UW-10)')
+ok((await act('judge', 'ivy', 'accept-exchange')).error, 'sender cannot accept her own request')
+ok((await act('eve', 'judge', 'read')).error, 'third person cannot open a hidden card')
+i = await act('ivy', 'judge', 'accept-exchange'); ok(i.exchange === 'accepted' && i.partner.availability === 'Evenings', 'accepted: availability now visible (UW-22)')
+ok((await act('judge', 'ivy', 'decline-exchange')).error, 'late answer after accept is refused (UW-27b)')
+let inbox = await rows('ivy', `select * from public.uw_my_pairs()`)
+ok(inbox.length === 1 && inbox[0].nickname === 'Judge' && !inbox[0].waiting_on_me, 'Ivy inbox lists Judge')
+i = await act('ivy', 'judge', 'invite'); ok(i.invite === 'pending' && i.inviteMine, 'either can invite: Ivy invites (UW-29)')
+inbox = await rows('judge', `select * from public.uw_my_pairs()`); ok(inbox[0].waiting_on_me, 'judge inbox shows invite waiting')
+ok((await act('ivy', 'judge', 'accept-invite')).error, 'inviter cannot accept')
+j = await act('judge', 'ivy', 'accept-invite'); ok(j.invite === 'accepted', 'judge accepts')
+j = await act('judge', 'ivy', 'propose-topic', 'First jobs', null); ok(j.topic === 'First jobs' && j.myProposal, 'judge proposes')
+ok((await act('judge', 'ivy', 'confirm-topic', null, 'First jobs')).error, 'proposer cannot confirm')
+ok((await act('ivy', 'judge', 'confirm-topic', null, 'Old topic')).error, 'confirming a stale topic is refused')
+i = await act('ivy', 'judge', 'confirm-topic', null, 'First jobs'); ok(i.confirmed, 'Ivy confirms')
+ok((await ep('ivy', 'judge', 'save-outline', { body: 'x' })).error, 'outlines need start')
+i = await act('ivy', 'judge', 'start'); ok(i.started, 'started')
+let e = await ep('ivy', 'judge', 'save-outline', { body: 'Ivy draft' }); ok(e.myOutline === 'Ivy draft', 'Ivy saves outline')
+e = await ep('judge', 'ivy', 'read'); ok(e.partnerOutline === null, 'draft private')
+await ep('ivy', 'judge', 'submit-outline', { body: 'Ivy final' }); e = await ep('judge', 'ivy', 'read'); ok(e.partnerOutline === 'Ivy final', 'submitted visible')
+ok((await ep('eve', 'ivy', 'read')).started === false, 'outsider gets nothing from episode')
+const soon = new Date(Date.now() + 864e5).toISOString()
+e = await ep('judge', 'ivy', 'propose-time', { at: soon, lang: 'zh' }); ok(e.booking.version === 1, 'judge proposes time')
+ok((await ep('ivy', 'judge', 'accept-time', { v: 0 })).error, 'stale booking answer refused')
+e = await ep('ivy', 'judge', 'accept-time', { v: 1 }); ok(e.booking.status === 'accepted', 'Ivy accepts time')
+await rows('ivy', `update public.uw_cards set show_in_discover = false`)
+ok((await act('judge', 'ivy', 'read')).partner?.nickname === 'ivy', 'exchanged partner still sees card after hiding from Discover')
+ok((await act('eve', 'ivy', 'read')).error, 'others cannot open the hidden card')
+ok((await rows('judge', `select * from public.uw_pairs`)).error, 'pairs table not readable directly')
+}

@@ -75,3 +75,4 @@ test('interface switches to Traditional Chinese, Korean, Japanese, Spanish, Viet
   assert.match(screen('#discover', 'es').app.innerHTML, /Mostrando 4 compañeras de demostración/)
   assert.match(screen('#discover', 'hi').app.innerHTML, /4 डेमो साथी दिख रही हैं/)
 })
+

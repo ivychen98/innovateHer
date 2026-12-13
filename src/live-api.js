@@ -90,6 +90,7 @@ export function liveClient() {
     get signedIn() { return Boolean(session) },
     get email() { return session?.email || '' },
     get userId() { return session?.user || '' },
+    toCard: published => ({ ...fromPublished(published), availability: published?.availability || '' }),
     async signIn(email, password) {
       remember(await request('/auth/v1/token?grant_type=password', { email, password }))
     },
@@ -120,6 +121,19 @@ export function liveClient() {
     // UW-24 / UW-32a: show or hide the confirmed card in Discover.
     async showCard(shown) {
       await authed('/rest/v1/uw_cards?owner=eq.' + encodeURIComponent(session.user), { show_in_discover: shown }, { method: 'PATCH', prefer: 'return=minimal' })
+    },
+    // The flow between the signed-in member and another member (migration 202612130005).
+    async pair(partner, action, proposedTopic, expectedTopic) {
+      return rpc('uw_pair_action', { partner, action, proposed_topic: proposedTopic ?? null, expected_topic: expectedTopic ?? null })
+    },
+    async pairEpisode(partner, action, { body, at, language, version } = {}) {
+      let zone = null
+      try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || null } catch {}
+      return rpc('uw_pair_episode', { partner, action, body: body ?? null, at: at ?? null, talk_language: language ?? null, zone, expected_version: version ?? null })
+    },
+    // UW-26a: everyone the member has a request, invitation or episode with.
+    async myPairs() {
+      return (await rpc('uw_my_pairs', {})) || []
     },
     // Discover works for visitors too.
     async discover() {

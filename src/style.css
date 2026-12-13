@@ -228,3 +228,7 @@ footer .slogan{font-family:var(--serif);font-size:1.1rem;font-weight:600;color:v
 .account-panel{max-width:520px}
 .account-panel .seg{margin-bottom:12px;display:inline-flex}
 input[readonly]{opacity:.8}
+.inbox-link{text-decoration:none;color:inherit}
+.tag.needs{background:var(--pink-btn);color:#4a1428;box-shadow:none}
+.plan .item{flex-wrap:wrap}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}

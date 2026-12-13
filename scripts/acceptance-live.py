@@ -94,8 +94,74 @@ def action(who, act, proposed, expected):
 accounts, cards = {}, {}
 
 
+pairs = {}
+
+
 def fresh_accounts():
-    accounts.clear(); cards.clear()
+    accounts.clear(); cards.clear(); pairs.clear()
+
+
+def partner_card(partner, exchange):
+    row = cards.get(partner)
+    if not row or not row["published"]:
+        return None
+    if exchange == "accepted":
+        return {**row["published"], "availability": row["availability"]}
+    return row["published"] if row["show_in_discover"] or exchange == "pending" else None
+
+
+def pair_action(me, partner, act, topic, expected):
+    """In-memory copy of uw_pair_action (migration 202612130005)."""
+    key = frozenset((me, partner))
+    mine_ready = bool(cards.get(me, {}).get("published"))
+    shown = bool(cards.get(partner, {}).get("show_in_discover"))
+    p = pairs.get(key)
+    if act == "read":
+        if not p and not shown:
+            return 400, {"code": "P0002", "message": "This card isn't available."}
+        p = p or {"exchange": "none", "ex_by": None, "invite": "none", "in_by": None, "topic": None, "by": None, "confirmed": False, "started": False}
+    else:
+        if not p and not shown:
+            return 400, {"code": "P0002", "message": "This card isn't available."}
+        p = pairs.setdefault(key, {"exchange": "none", "ex_by": None, "invite": "none", "in_by": None, "topic": None, "by": None,
+                                   "confirmed": False, "started": False, "ep": fresh_episode(), "updated": 0})
+        clean = (topic or "").strip()
+        if act == "send-exchange" and p["exchange"] in ("none", "declined", "withdrawn"):
+            if not mine_ready: return 400, {"code": "P0001", "message": "card_required"}
+            p.update(exchange="pending", ex_by=me)
+        elif act in ("accept-exchange", "decline-exchange") and p["exchange"] == "pending" and p["ex_by"] != me:
+            if act == "accept-exchange" and not mine_ready: return 400, {"code": "P0001", "message": "card_required"}
+            p["exchange"] = "accepted" if act == "accept-exchange" else "declined"
+        elif act == "withdraw-exchange" and p["exchange"] == "pending" and p["ex_by"] == me: p["exchange"] = "withdrawn"
+        elif act == "invite" and p["exchange"] == "accepted" and p["invite"] in ("none", "declined"): p.update(invite="pending", in_by=me)
+        elif act in ("accept-invite", "decline-invite") and p["invite"] == "pending" and p["in_by"] != me:
+            p["invite"] = "accepted" if act == "accept-invite" else "declined"
+        elif act == "propose-topic" and p["invite"] == "accepted" and not p["confirmed"] and 1 <= len(clean) <= 100 and expected == p["topic"]:
+            p.update(topic=clean, by=me)
+        elif act == "confirm-topic" and p["invite"] == "accepted" and not p["confirmed"] and p["topic"] == expected and p["by"] != me:
+            p["confirmed"] = True
+        elif act == "start" and p["confirmed"] and not p["started"]: p["started"] = True
+        else: return 400, {"code": "P0001", "message": "The action is unavailable. Refresh and try again."}
+        p["updated"] = len(pairs) + sum(1 for _ in pairs)
+    return 200, {"ready": True, "exchange": p["exchange"], "exchangeMine": p["ex_by"] == me, "invite": p["invite"],
+                 "inviteMine": p["in_by"] == me, "topic": p["topic"], "myProposal": p["by"] == me, "confirmed": p["confirmed"],
+                 "started": p["started"], "myCardReady": mine_ready, "partner": partner_card(partner, p["exchange"])}
+
+
+def pair_episode(me, partner, act, body):
+    global flow, episode
+    p = pairs.get(frozenset((me, partner)))
+    if not p or not p["started"]:
+        if act != "read": return 400, {"code": "P0001", "message": "Start co-creating first."}
+        return 200, {"ready": True, "started": False}
+    saved_flow, saved_ep = flow, episode
+    # Reuse the demo's episode rules with this pair's state, mapping the two members to A and B.
+    low = min(me, partner)
+    flow, episode = {"started": True}, p["ep"]
+    status, data = episode_action("A" if me == low else "B", act, body)
+    p["ep"] = episode
+    flow, episode = saved_flow, saved_ep
+    return status, data
 
 
 def publish(row):
@@ -148,6 +214,25 @@ def fake_supabase(route):
             return route.fulfill(status=400, json={"code": "P0001", "message": "Fill in the required fields first."})
         row["published"] = publish(row)
         return route.fulfill(status=200, json={"published": True})
+    if "/rpc/uw_pair_action" in req.url:
+        if not who: return route.fulfill(status=401, json={"message": "JWT required"})
+        status, data = pair_action(who, body.get("partner"), body.get("action"), body.get("proposed_topic"), body.get("expected_topic"))
+        return route.fulfill(status=status, json=data)
+    if "/rpc/uw_pair_episode" in req.url:
+        if not who: return route.fulfill(status=401, json={"message": "JWT required"})
+        status, data = pair_episode(who, body.get("partner"), body.get("action"), body)
+        return route.fulfill(status=status, json=data)
+    if "/rpc/uw_my_pairs" in req.url:
+        out = []
+        for key, p in pairs.items():
+            if who in key and p["exchange"] != "none":
+                other = next(iter(key - {who}))
+                waiting = (p["exchange"] == "pending" and p["ex_by"] != who) or (p["invite"] == "pending" and p["in_by"] != who) \
+                    or (p["invite"] == "accepted" and not p["confirmed"] and p["topic"] and p["by"] != who)
+                out.append({"partner": other, "nickname": (cards.get(other, {}).get("published") or {}).get("nickname", ""),
+                            "exchange": p["exchange"], "invite": p["invite"], "started": p["started"],
+                            "booking": p["ep"]["status"], "waiting_on_me": bool(waiting)})
+        return route.fulfill(status=200, json=out)
     if "/rpc/uw_discover" in req.url:
         return route.fulfill(status=200, json=[{"id": uid, "card": row["published"], "mine": uid == who}
                                               for uid, row in cards.items() if row["show_in_discover"] and row["published"]])
@@ -348,8 +433,83 @@ def run_accounts(lang, viewport, mobile):
     print(f"PASS accounts {lang} {viewport['width']}x{viewport['height']}")
 
 
+def run_pairs(lang, viewport, mobile):
+    """UW-09b to UW-31 between two registered members: Ivy (shown in Discover) and a judge who signs up on the spot."""
+    fresh_accounts()
+    T = (lambda en, zh: zh) if lang == "zh" else (lambda en, zh: en)
+    accounts["ivy@example.com"] = {"password": "a-long-password", "id": "ivy"}
+    cards["ivy"] = {"owner": "ivy", "nickname": "Ivy", "places": ["au"], "place_other": "", "languages": ["en", "zh"], "language_other": "",
+                    "gender": "woman", "topics": ["work"], "topic_other": "", "bio": "New to work.", "bio_lang": "en",
+                    "availability": "Weekends", "published": None, "show_in_discover": True}
+    cards["ivy"]["published"] = publish(cards["ivy"])
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
+        btn = lambda page, en, zh: page.get_by_role("button", name=T(en, zh), exact=True)
+        judge, errs = session(browser, lang, viewport, mobile)
+        ivy, errs2 = session(browser, lang, viewport, mobile)
+        # A judge finds Ivy, signs up from her card and comes back to it
+        judge.goto(URL + "#discover")
+        judge.locator('a[href="#member/ivy"]').click()
+        judge.locator('a[href="#account/member/ivy"]', has_text=T("Create account", "创建账户")).click()
+        judge.locator('#account-form input[name="email"]').fill("judge@example.com")
+        judge.locator('#account-form input[name="password"]').fill("judge-password")
+        judge.locator("#account-form button").click()
+        expect(judge).to_have_url(re.compile(r"#member/ivy$"), timeout=8000)
+        expect(judge.get_by_text(T("Confirm your own card before sending or accepting a request.", "发送或接受请求前，请先确认你自己的卡片。")).first).to_be_visible(timeout=8000)
+        # UW-09a: no card yet; the request is refused with a way to fix it, then she comes back
+        btn(judge, "Send card exchange request to Ivy", "向 Ivy 发起交换请求").click()
+        expect(judge.get_by_role("alert")).to_contain_text(T("Confirm your own card", "请先确认你自己的卡片"), timeout=8000)
+        judge.get_by_role("alert").locator('a[href="#card"]').click()
+        judge.locator('#my-card input[name="name"]').fill("Judge")
+        for name, value in (("place", "gb"), ("speech", "en")):
+            judge.locator(f'#my-card input[name="{name}"][value="{value}"]').locator("xpath=..").click()
+        judge.locator('#my-card select[name="gender"]').select_option("woman")
+        judge.locator('#my-card input[name="availability"]').fill("Evenings")
+        judge.locator("#my-card button.primary").click()
+        btn(judge, "Confirm my card", "确认卡片").click()
+        expect(judge).to_have_url(re.compile(r"#member/ivy$"), timeout=8000)
+        btn(judge, "Send card exchange request to Ivy", "向 Ivy 发起交换请求").click(timeout=8000)
+        expect(judge.get_by_text(T("Request sent. Waiting for Ivy to accept it in her inbox.", "请求已发出，等待 Ivy 在站内收件箱接受。"))).to_be_visible(timeout=8000)
+        assert "Weekends" not in judge.inner_text("main"), "availability shown before exchange"
+        # Ivy signs in and finds the request in her inbox (UW-26a)
+        ivy.goto(URL + "#account")
+        ivy.locator('#account-form input[name="email"]').fill("ivy@example.com")
+        ivy.locator('#account-form input[name="password"]').fill("a-long-password")
+        ivy.locator("#account-form button").click()
+        ivy.locator('a[href="#inbox"]').first.click()
+        expect(ivy.locator('.inbox-link', has_text="Judge")).to_contain_text(T("Needs your reply", "等你回应"), timeout=8000)
+        ivy.locator('.inbox-link', has_text="Judge").click()
+        btn(ivy, "Accept & share my card", "接受并分享我的卡片").click(timeout=8000)
+        expect(ivy.get_by_text("Evenings")).to_be_visible(timeout=8000)
+        # Invitation, topic and start
+        btn(judge, "Invite Ivy to co-create", "邀请 Ivy 共创").click(timeout=8000)
+        expect(judge.get_by_text("Weekends")).to_be_visible()
+        btn(ivy, "Yes, let’s plan", "好，一起筹备").click(timeout=8000)
+        ivy.locator("#live-topic input").fill(T("First jobs", "第一份工作"))
+        ivy.locator("#live-topic button").click()
+        expect(btn(ivy, "Confirm this topic", "确认这个话题")).to_have_count(0)
+        btn(judge, "Confirm this topic", "确认这个话题").click(timeout=8000)
+        btn(judge, "Start co-creating", "开始共创").click(timeout=8000)
+        # Outlines and booking
+        for page, text in ((ivy, "Ivy outline"), (judge, "Judge outline")):
+            page.locator("#live-outline textarea").fill(text, timeout=8000)
+            page.locator('#live-outline button[value="submit-outline"]').click()
+        expect(ivy.get_by_text("Judge outline")).to_be_visible(timeout=8000)
+        judge.locator('#live-booking input[name="at"]').fill("2030-01-15T20:00", timeout=8000)
+        judge.locator("#live-booking button").click()
+        btn(ivy, "Accept time", "接受时段").click(timeout=8000)
+        expect(judge.get_by_text(T("Time confirmed by both", "双方已确认时间"))).to_be_visible(timeout=8000)
+        if mobile:
+            assert judge.evaluate("document.documentElement.scrollWidth") <= viewport["width"]
+        assert not errs and not errs2, errs + errs2
+        browser.close()
+    print(f"PASS pairs {lang} {viewport['width']}x{viewport['height']}")
+
+
 for lang in ("en", "zh"):
     run(lang, {"width": 1280, "height": 900}, False)
     run(lang, {"width": 390, "height": 844}, True)
     run_accounts(lang, {"width": 1280, "height": 900}, False)
     run_accounts(lang, {"width": 390, "height": 844}, True)
+    run_pairs(lang, {"width": 1280, "height": 900}, False)
+    run_pairs(lang, {"width": 390, "height": 844}, True)

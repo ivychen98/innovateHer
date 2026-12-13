@@ -8,6 +8,8 @@ export function problem(error, signingIn = false) {
   if (signingIn) return [400, 401, 422].includes(error.status) ? 'login' : 'action'
   if (error.status === 401) return 'session'
   if (error.status === 403) return 'denied'
+  if (error.code === 'P0001' && /card_required/.test(error.message || '')) return 'card'
+  if (error.code === 'P0002') return 'gone'
   if (error.code === 'P0001') return 'stale'
   return 'action'
 }
@@ -43,14 +45,18 @@ export function when(at, locale, zone) {
   catch { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at)) }
 }
 
-export function liveDemo(root, { t, escape, render, api = liveClient() }) {
+// The flow between two people. Without `pair` it is the fixed A/B test-account demo (#live);
+// with `pair` ({ id, name }) it runs between the signed-in member and another registered member.
+export function liveDemo(root, { t, escape, render, api = liveClient(), pair = null }) {
+  const flowAct = (action, topic, expected) => pair ? api.pair(pair.id, action, topic, expected) : api.act(action, topic, expected)
+  const epAct = (action, params) => pair ? api.pairEpisode(pair.id, action, params) : api.episode(action, params)
   const browser = typeof window !== 'undefined' && typeof document !== 'undefined'
   let state
   let busy = false
   let notice = ''
   let timer
   let confirmingReset = false
-  const onLive = () => !browser || window.location.hash === '#live'
+  const onLive = () => !browser || window.location.hash === (pair ? '#member/' + pair.id : '#live')
   const button = (action, label, primary = false) =>
     `<button type="button" data-live-action="${action}" ${primary ? 'class="primary"' : ''} ${busy ? 'disabled' : ''}>${label}</button>`
   const statuses = {
@@ -58,8 +64,8 @@ export function liveDemo(root, { t, escape, render, api = liveClient() }) {
     accepted: ['Accepted','已接受'], declined: ['Declined','已拒绝'], withdrawn: ['Withdrawn','已撤回'],
   }
   const status = key => t(...(statuses[key] || statuses.none))
-  const me = () => state?.isA ? 'A' : 'B'
-  const partner = () => state?.isA ? 'B' : 'A'
+  const me = () => pair ? t('You','你') : state?.isA ? 'A' : 'B'
+  const partner = () => pair ? (state?.partner?.nickname || pair.name) : state?.isA ? 'B' : 'A'
   const notices = {
     login: ['Could not sign in. Check the test email and password.', '登录失败，请检查测试邮箱和密码。'],
     network: ['Could not reach the server. Check your connection and try again.', '连不上服务器。请检查网络后重试。'],
@@ -67,26 +73,28 @@ export function liveDemo(root, { t, escape, render, api = liveClient() }) {
     denied: ['This account is not one of the two test accounts for this demo.', '这个账号不是本演示的两个测试账号之一。'],
     stale: ['The other person already changed this step. The latest status is shown below.', '对方刚刚更新了这一步，下面已显示最新状态。'],
     action: ['Something went wrong. Refresh and try again.', '操作没有完成。请刷新状态后重试。'],
+    card: ['Confirm your own card before sending or accepting a request.', '发送或接受请求前，请先确认你自己的卡片。'],
+    gone: ['This card isn’t available', '这张卡片目前不可见'],
     noreset: ['Reset is not available yet. Apply the latest database migration first.', '暂时无法重置。请先在数据库应用最新迁移。'],
   }
   const stepNames = [
-    ['Send exchange request','发起交换'], ['B accepts the exchange','B 接受交换'],
-    ['Invite to co-create','邀请共创'], ['B accepts co-creation','B 接受共创'],
+    ['Send exchange request','发起交换'], pair ? ['Cards exchanged','已交换卡片'] : ['B accepts the exchange','B 接受交换'],
+    ['Invite to co-create','邀请共创'], pair ? ['Agree to co-create','同意共创'] : ['B accepts co-creation','B 接受共创'],
     ['Agree on a topic','共同确认话题'], ['Start co-creating','开始共创'],
     ['Write outlines','准备提纲'], ['Book a time','预约'],
   ]
   function nextText(next) {
     const other = partner()
     const texts = {
-      'send-exchange': ['Send B a card exchange request.', '向 B 发起交换卡片请求。'],
+      'send-exchange': [`Send ${other} a card exchange request.`, `向 ${other} 发起交换卡片请求。`],
       'resend-exchange': ['The last request was not accepted. You can send a new one.', '上一次请求未被接受，你可以重新发出。'],
-      'wait-request': ['Waiting for A to send a card exchange request. It will appear here.', '等待 A 发来交换请求，收到后会显示在这里。'],
-      'wait-exchange': ['Request sent. Waiting for B to accept it in her inbox.', '请求已发出，等待 B 在站内收件箱接受。'],
-      'answer-exchange': ['A sent you a card exchange request.', 'A 向你发来了交换卡片请求。'],
-      'send-invite': ['Cards exchanged. Invite B to co-create an episode.', '已交换卡片。现在可以邀请 B 共创一期播客。'],
-      'wait-invite-sent': ['Cards exchanged. Waiting for A to invite you to co-create.', '已交换卡片，等待 A 发来共创邀请。'],
-      'wait-invite': ['Invitation sent. Waiting for B to accept.', '邀请已发出，等待 B 接受。'],
-      'answer-invite': ['A invited you to co-create an episode.', 'A 邀请你共创一期播客。'],
+      'wait-request': [`Waiting for ${other} to send a card exchange request. It will appear here.`, `等待 ${other} 发来交换请求，收到后会显示在这里。`],
+      'wait-exchange': [`Request sent. Waiting for ${other} to accept it in her inbox.`, `请求已发出，等待 ${other} 在站内收件箱接受。`],
+      'answer-exchange': [`${other} sent you a card exchange request.`, `${other} 向你发来了交换卡片请求。`],
+      'send-invite': [`Cards exchanged. Invite ${other} to co-create an episode.`, `已交换卡片。现在可以邀请 ${other} 共创一期播客。`],
+      'wait-invite-sent': [`Cards exchanged. Waiting for ${other} to invite you to co-create.`, `已交换卡片，等待 ${other} 发来共创邀请。`],
+      'wait-invite': [`Invitation sent. Waiting for ${other} to accept.`, `邀请已发出，等待 ${other} 接受。`],
+      'answer-invite': [`${other} invited you to co-create an episode.`, `${other} 邀请你共创一期播客。`],
       'propose': ['Suggest a topic for your first episode. Either of you can propose.', '为第一期播客提一个话题，双方都可以提议。'],
       'wait-confirm': [`You proposed this topic. Waiting for ${other} to confirm it.`, `这是你提议的话题，等待 ${other} 确认。`],
       'confirm': [`${other} proposed this topic. Confirm it, or suggest a different one.`, `${other} 提议了这个话题。你可以确认，或提议另一个。`],
@@ -102,6 +110,8 @@ export function liveDemo(root, { t, escape, render, api = liveClient() }) {
     return t(...texts[next])
   }
   function view() {
+    if (pair) return `${notice ? `<p role="alert" class="error">${t(...notices[notice])}${notice === 'card' ? ` <a href="#card" data-return-to="member/${pair.id}">${t('Edit my card','编辑我的卡片')}</a>` : ''}</p>` : ''}
+      ${busy && !state ? `<p role="status" class="note">${t('Loading…','加载中…')}</p>` : ''}${state?.ready ? flowPanels() : ''}`
     return `<section class="hero live-hero"><span class="badge">${t('Real accounts · Supabase','真实账号 · Supabase')}</span>
       <h1>${t('Two-account demo','双账号演示')}</h1>
       <p>${t('Open this page in two browser sessions, sign in as A in one and B in the other, and follow the steps from an exchange request to starting co-creation. Notifications appear only in this on-site inbox.',
@@ -138,26 +148,32 @@ export function liveDemo(root, { t, escape, render, api = liveClient() }) {
         <div class="actions">${button('reset',t('Yes, reset for both','确认为双方重置'),true)}${button('cancel-reset',t('Cancel','取消'))}</div></div>`
         : `<div class="actions">${button('ask-reset',t('Reset demo for both','为双方重置演示'))}</div>`) : ''}</section>
       ${busy ? `<p role="status" class="note">${t('Updating…','更新中…')}</p>` : ''}
-      ${state?.ready ? `<section class="panel steps-panel"><span class="cap">${t('Progress','进度')}</span>
+      ${state?.ready ? flowPanels() : state ? `<p>${t('Both confirmed test accounts are needed.','需要先创建并确认两个测试账号。')}</p>` : ''}`
+  }
+  function flowPanels() {
+    const now = progress(state)
+    return `<section class="panel steps-panel"><span class="cap">${t('Progress','进度')}</span>
         <h2>${t(`Your episode with ${partner()}`,`你和 ${partner()} 的播客`)}</h2>${steps()}
         <p class="next"><strong>${t('Next','下一步')}</strong><span>${nextText(now.next)}</span></p></section>
         <div class="two">${inbox()}${episode()}</div>${planning()}`
-        : state ? `<p>${t('Both confirmed test accounts are needed.','需要先创建并确认两个测试账号。')}</p>` : ''}`
   }
   function inbox() {
     const from = state.isA ? 'B' : 'A'
     let line, controls = ''
     if (state.isA) {
-      line = state.exchange === 'pending' ? t('Waiting for B','等待 B 回应') : state.exchange === 'accepted' ? t('Cards exchanged with B','已和 B 交换卡片')
-        : t('Exchange cards with B','和 B 交换卡片')
-      if (['none','declined','withdrawn'].includes(state.exchange)) controls = button('send-exchange', t('Send card exchange request to B','向 B 发起交换请求'), true)
+      line = state.exchange === 'pending' ? t(`Waiting for ${partner()}`,`等待 ${partner()} 回应`) : state.exchange === 'accepted' ? t(`Cards exchanged with ${partner()}`,`已和 ${partner()} 交换卡片`)
+        : t(`Exchange cards with ${partner()}`,`和 ${partner()} 交换卡片`)
+      if (['none','declined','withdrawn'].includes(state.exchange)) controls = button('send-exchange', t(`Send card exchange request to ${partner()}`,`向 ${partner()} 发起交换请求`), true)
       if (state.exchange === 'pending') controls = button('withdraw-exchange',t('Withdraw request','撤回请求'))
     } else {
-      line = state.exchange === 'pending' ? t('A wants to exchange cards','A 想和你交换卡片') : state.exchange === 'accepted' ? t('Cards exchanged with A','已和 A 交换卡片')
+      line = state.exchange === 'pending' ? t(`${partner()} wants to exchange cards`,`${partner()} 想和你交换卡片`) : state.exchange === 'accepted' ? t(`Cards exchanged with ${partner()}`,`已和 ${partner()} 交换卡片`)
         : t('No requests yet','暂时没有请求')
       if (state.exchange === 'pending') controls = button('accept-exchange',t('Accept & share my card','接受并分享我的卡片'),true) + button('decline-exchange',t('Not now','暂时不了'))
     }
+    const needCard = pair && !state.myCardReady && state.exchange !== 'accepted'
     return `<section class="panel"><span class="cap">${t('Notifications','通知')}</span><h2>${t('On-site inbox','站内收件箱')}</h2>
+      ${needCard ? `<p class="note">${t('Confirm your own card before sending or accepting a request.','发送或接受请求前，请先确认你自己的卡片。')}
+        <a href="#card" data-return-to="member/${pair.id}">${t('Edit my card','编辑我的卡片')}</a></p>` : ''}
       <div class="item">${orb(from)}<div class="grow"><strong>${line}</strong><small>${t('Card exchange','交换卡片')}</small></div>
       <span class="tag">${status(state.exchange)}</span></div>
       ${controls ? `<div class="actions">${controls}</div>` : ''}
@@ -168,11 +184,11 @@ export function liveDemo(root, { t, escape, render, api = liveClient() }) {
     let body = ''
     if (state.invite !== 'accepted') {
       if (state.isA) {
-        body = `<div class="item">${orb('B')}<div class="grow"><strong>${state.invite === 'pending' ? t('Invitation sent to B','已向 B 发出邀请') : t('Invite B to co-create','邀请 B 共创')}</strong>
+        body = `<div class="item">${orb('B')}<div class="grow"><strong>${state.invite === 'pending' ? t(`Invitation sent to ${partner()}`,`已向 ${partner()} 发出邀请`) : t(`Invite ${partner()} to co-create`,`邀请 ${partner()} 共创`)}</strong>
           <small>${t('You’ve exchanged cards','你们已交换卡片')}</small></div><span class="tag">${status(state.invite)}</span></div>
-          ${['none','declined'].includes(state.invite) ? `<div class="actions">${button('invite',t('Invite B to co-create','邀请 B 共创'),true)}</div>` : ''}`
+          ${['none','declined'].includes(state.invite) ? `<div class="actions">${button('invite',t(`Invite ${partner()} to co-create`,`邀请 ${partner()} 共创`),true)}</div>` : ''}`
       } else {
-        body = `<div class="item">${orb('A')}<div class="grow"><strong>${state.invite === 'pending' ? t('A invited you','A 邀请了你') : t('Waiting for A’s invitation','等待 A 的邀请')}</strong>
+        body = `<div class="item">${orb('A')}<div class="grow"><strong>${state.invite === 'pending' ? t(`${partner()} invited you`,`${partner()} 邀请了你`) : t(`Waiting for ${partner()}’s invitation`,`等待 ${partner()} 的邀请`)}</strong>
           <small>${t('You’ve exchanged cards','你们已交换卡片')}</small></div><span class="tag">${status(state.invite)}</span></div>
           ${state.invite === 'pending' ? `<div class="actions">${button('accept-invite',t('Yes, let’s plan','好，一起筹备'),true)}${button('decline-invite',t('Not now','暂时不了'))}</div>` : ''}`
       }
@@ -248,11 +264,17 @@ export function liveDemo(root, { t, escape, render, api = liveClient() }) {
   }
   // Read both the shared flow and, once started, the episode plan.
   async function withEpisode(flow) {
+    if (pair && flow?.ready) {
+      // Either member may send a request or an invitation; the one who sent it waits, the other answers.
+      flow = { ...flow, isA: flow.exchange !== 'accepted'
+        ? (['none','declined','withdrawn'].includes(flow.exchange) || flow.exchangeMine)
+        : (['none','declined'].includes(flow.invite) || flow.inviteMine) }
+    }
     if (!flow?.ready || !flow.started) return { ...flow, ep: null }
-    try { return { ...flow, ep: await api.episode('read') } }
+    try { return { ...flow, ep: await epAct('read') } }
     catch (error) { return { ...flow, ep: error.status === 404 || error.code === 'PGRST202' ? { missing: true } : state?.ep ?? null } }
   }
-  const load = async () => withEpisode(await api.act('read'))
+  const load = async () => withEpisode(await flowAct('read'))
   // Re-render without losing a half-typed topic or the focused control.
   function redraw() {
     if (!browser) return render()
@@ -303,6 +325,7 @@ export function liveDemo(root, { t, escape, render, api = liveClient() }) {
     if (api.signedIn) return run(async () => { state = await load() })
   }
   root.addEventListener('click', event => {
+    if (!onLive()) return
     const action = event.target.closest('[data-live-action]')?.dataset.liveAction
     if (!action) return
     if (action === 'ask-reset' || action === 'cancel-reset') {
@@ -317,10 +340,10 @@ export function liveDemo(root, { t, escape, render, api = liveClient() }) {
         await api.signOut()
         state = undefined
       } else if (action.startsWith('ep:')) {
-        await api.episode(action.slice(3), { version: state?.ep?.booking?.version })
+        await epAct(action.slice(3), { version: state?.ep?.booking?.version })
         state = await load()
       } else {
-        const flow = await api.act(action, undefined, state?.topic)
+        const flow = await flowAct(action, undefined, state?.topic)
         if (action === 'reset') await api.episode('reset').catch(() => {})
         state = await withEpisode(flow)
       }
@@ -330,18 +353,19 @@ export function liveDemo(root, { t, escape, render, api = liveClient() }) {
   })
   root.addEventListener('submit', event => {
     if (!['live-login','live-topic','live-outline','live-booking'].includes(event.target.id)) return
+    if (!onLive()) return
     event.preventDefault()
     const data = new FormData(event.target)
     if (event.target.id === 'live-outline') {
       const body = data.get('body')
       const action = event.submitter?.value || 'save-outline'
-      return run(async () => { await api.episode(action, { body }); state = await load() })
+      return run(async () => { await epAct(action, { body }); state = await load() })
     }
     if (event.target.id === 'live-booking') {
       const at = new Date(data.get('at'))
       if (Number.isNaN(at.getTime())) return
       event.target.reset()
-      return run(async () => { await api.episode('propose-time', { at: at.toISOString(), language: data.get('language') }); state = await load() })
+      return run(async () => { await epAct('propose-time', { at: at.toISOString(), language: data.get('language') }); state = await load() })
     }
     if (event.target.id === 'live-login') {
       run(async () => {
@@ -350,8 +374,8 @@ export function liveDemo(root, { t, escape, render, api = liveClient() }) {
       }, true)
     } else if (data.get('topic').trim()) {
       event.target.reset()
-      run(async () => { state = await withEpisode(await api.act('propose-topic', data.get('topic').trim(), state?.topic)) })
+      run(async () => { state = await withEpisode(await flowAct('propose-topic', data.get('topic').trim(), state?.topic)) })
     }
   })
-  return { view, refresh, stop: () => clearInterval(timer) }
+  return { view, refresh, stop: () => clearInterval(timer), get state() { return state } }
 }

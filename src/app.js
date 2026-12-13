@@ -23,7 +23,9 @@ const patterns = {}
 function translate(en) {
   const words = dictionary[language] || {}
   if (en in words) return words[en]
-  patterns[language] ??= Object.entries(words).filter(([key]) => key.includes('{}')).map(([key, value]) =>
+  // Longest patterns first, so "Waiting for {} to accept." wins over "Waiting for {}".
+  patterns[language] ??= Object.entries(words).filter(([key]) => key.includes('{}'))
+    .sort(([a], [b]) => b.replace('{}', '').length - a.replace('{}', '').length).map(([key, value]) =>
     [new RegExp('^' + key.split('{}').map(part => part.replace(/[.*+?^$()|[\]\\]/g, '\\$&')).join('(.+?)') + '$'), value])
   for (const [pattern, value] of patterns[language]) {
     const match = en.match(pattern)
@@ -120,10 +122,24 @@ const statuses = {
   pending: ['Waiting for a reply','等待回应'], accepted: ['Cards exchanged','已交换卡片'],
   declined: ['Declined','已拒绝'], withdrawn: ['Withdrawn','已撤回'], cancelled: ['Cancelled','已取消'], confirmed: ['Confirmed','已确认'],
 }
+function memberInbox() {
+  if (!account.signedIn) return ''
+  const status = pair => pair.booking === 'accepted' ? t('Time confirmed by both','双方已确认时间')
+    : pair.started ? t('Co-creation started','已开始共创')
+    : pair.invite === 'accepted' ? t('Choose an episode topic together','共同选定播客话题')
+    : pair.invite === 'pending' ? t('Co-creation invitation','共创邀请')
+    : pair.exchange === 'accepted' ? t('Cards exchanged','已交换卡片')
+    : pair.exchange === 'pending' ? t('Card exchange','交换卡片') : t('Declined','已拒绝')
+  return `<section class="panel"><span class="cap">${t('Members','成员')}</span><h2>${t('On-site inbox','站内收件箱')}</h2>
+    ${myPairs === null ? `<p class="note">${t('Loading…','加载中…')}</p>` : myPairs.length ? myPairs.map(pair => `<a class="item inbox-link" href="#member/${pair.partner}">
+      <span class="orb sm" aria-hidden="true"></span><div class="grow"><strong>${esc(pair.nickname || t('Member','成员'))}</strong><small>${status(pair)}</small></div>
+      ${pair.waiting_on_me ? `<span class="tag needs">${t('Needs your reply','等你回应')}</span>` : ''}</a>`).join('')
+      : `<p class="note">${t('No requests yet. Find someone in Discover and send a card exchange request.','还没有请求。去发现页找一位伙伴，发起交换卡片吧。')}</p>`}</section>`
+}
 function inbox() {
   const items = members.filter(member => demoState.exchanges[member.id] && (actor === 'self' || actor === member.id))
   const gifts = giftInbox()
-  return `<h1>${t('Demo inbox','演示收件箱')}</h1>${items.length || gifts ?
+  return `${memberInbox()}<h1>${t('Demo inbox','演示收件箱')}</h1>${items.length || gifts ?
     items.map(member => inboxItem(member)).join('') + gifts : `<p>${t('No invitations yet.','暂无邀请。')}</p>`}`
 }
 function giftInbox() {
@@ -172,6 +188,9 @@ let accountMode = 'signin'
 let accountError = ''
 let accountBusy = false
 let accountEmail = ''
+const pairFlows = {}
+let myPairs = null
+let pairsLoading = false
 let realMembers = null
 let membersLoadedAt = 0
 let membersLoading = false
@@ -189,6 +208,20 @@ async function loadAccountCard() {
   } catch { accountCard = { failed: true } }
   accountLoading = false
   render()
+}
+async function loadPairs() {
+  if (pairsLoading || !account.signedIn) return
+  pairsLoading = true
+  try { myPairs = await account.myPairs() } catch { myPairs = myPairs || [] }
+  pairsLoading = false
+  render()
+}
+function pairFlow(id, name) {
+  if (!pairFlows[id]) {
+    pairFlows[id] = liveDemo(app, { t, escape: esc, render, api: account, pair: { id, name } })
+    queueMicrotask(() => pairFlows[id]?.refresh())
+  }
+  return pairFlows[id]
 }
 async function loadMembers() {
   if (membersLoading) return
@@ -208,19 +241,27 @@ const realCard = (member, detail = false) => `
   <h${detail ? 1 : 3}>${esc(member.name)}</h${detail ? 1 : 3}>
   <p>${esc(placeText(member.place, member.placeOther))}</p><small>${esc(speechText(member.speech, member.speechOther))}</small>
   ${tags(member.topics, member.otherTopic)}
+  ${member.availability ? `<p><small>${t('Availability','可用时间')} · ${esc(member.availability)}</small></p>` : ''}
   ${member.bio ? `<blockquote><small>${t('Original', '原文')} · ${languages[member.lang] || esc(member.lang)}</small>
   <span lang="${esc(member.lang)}">${esc(member.bio)}</span></blockquote>` : ''}
   ${detail ? '' : `<div class="actions"><a class="button primary" href="#member/${member.id}">${t('View card', '查看卡片')}</a></div>`}</article>`
 function memberPage(id) {
-  const member = (realMembers || []).find(candidate => candidate.id === id)
+  const listed = (realMembers || []).find(candidate => candidate.id === id)
+  const flow = account.signedIn && !listed?.mine ? pairFlow(id, listed?.name || '') : null
+  const fromPair = flow?.state?.partner
+  // A member who sent you a request is visible to you even when she isn't shown in Discover.
+  const member = fromPair ? { id, mine: false, ...account.toCard(fromPair) } : listed
+  if (flow && !flow.state && !member) return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p><h1>${t('Loading…','加载中…')}</h1>`
   if (!member) return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>
     <h1>${realMembers ? t('This card isn’t available','这张卡片目前不可见') : t('Loading…','加载中…')}</h1>
     ${realMembers ? `<p>${t('The member may have hidden or changed her card.','对方可能隐藏或修改了卡片。')}</p>` : ''}`
+  if (flow) return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>${realCard(member, true)}${flow.view()}`
   return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>${realCard(member, true)}
     <section class="panel">${member.mine ? `<p>${t('This is how members see your card.','其他成员看到的就是这张卡片。')}</p>
       <a class="button" href="#card">${t('Edit my card','编辑我的卡片')}</a>`
-      : `<h2>${t('Exchange cards','交换卡片')}</h2><p>${t('Exchanging cards with registered members comes in the next update. You can try the whole flow now in the two-account demo.','与注册成员交换卡片将在下一次更新开放。现在可以在双账号演示中体验完整流程。')}</p>
-      <a class="button" href="#live">${t('Try the two-account demo','体验双账号演示')}</a>`}</section>`
+      : `<h2>${t('Exchange cards','交换卡片')}</h2><p>${t('Sign in or create an account to exchange cards and co-create an episode.','登录或创建账户后，就可以交换卡片并一起共创播客。')}</p>
+      <div class="actions"><a class="button primary" href="#account/member/${member.id}" data-account-mode-link="signup">${t('Create account','创建账户')}</a>
+      <a class="button" href="#account/member/${member.id}" data-account-mode-link="signin">${t('Sign in','登录')}</a></div>`}</section>`
 }
 function accountPage(next) {
   if (account.signedIn) return `<div class="hero"><h1>${t('Your account','你的账户')}</h1></div>
@@ -586,14 +627,14 @@ function render() {
     : route === 'support' ? support()
     : route === 'inbox' ? inbox()
     : route === 'card' ? (id === 'preview' ? cardPreview() : cardForm())
-    : route === 'account' ? accountPage(id)
+    : route === 'account' ? accountPage([id, step].filter(Boolean).join('/'))
     : route === 'member' ? memberPage(id)
     : '<h1>' + t(...(pages[route] || ['Page not found', '找不到页面'])) + '</h1>'
   document.documentElement.lang = { zh: 'zh-Hans', 'zh-Hant': 'zh-Hant' }[language] || language
   app.innerHTML = `
     <header><div class="bar"><a class="brand" href="#discover">Unburwomen</a>
     <nav aria-label="${t('Main navigation', '主导航')}">${Object.entries(pages).map(([id,label]) =>
-      '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><div class="actions head-actions"><a class="button" href="#account"${route === 'account' ? ' aria-current="page"' : ''}>${account.signedIn ? '👤 ' + esc(account.email.split('@')[0]) : t('Sign in','登录')}</a>
+      '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><div class="actions head-actions">${account.signedIn ? `<a class="button" href="#inbox"${route === 'inbox' ? ' aria-current="page"' : ''}>${t('Inbox','收件箱')}</a>` : ''}<a class="button" href="#account"${route === 'account' ? ' aria-current="page"' : ''}>${account.signedIn ? '👤 ' + esc(account.email.split('@')[0]) : t('Sign in','登录')}</a>
     <button data-open-language aria-haspopup="dialog" aria-label="${t('Change language','切换语言')}">🌐 <span lang="${language}">${languages[language]}</span></button></div></div></header>
     <main id="main">${['inbox','episodes','card'].includes(route) && !(route === 'card' && account.signedIn) ? `<aside class="panel actions" aria-label="${t('Demo controls','演示控制')}">
     <span class="badge">${t('Local demo','本地演示')}</span>
@@ -619,6 +660,7 @@ function render() {
   `
   if (['card', 'account'].includes(route) && account.signedIn && !accountCard && !accountLoading) loadAccountCard()
   if (['discover', 'member'].includes(route) && !membersLoading && Date.now() - membersLoadedAt > 20000) loadMembers()
+  if (route === 'inbox' && account.signedIn && myPairs === null && !pairsLoading) loadPairs()
   if (firstVisit || languageOpen) {
     const dialog = app.querySelector('dialog')
     dialog.addEventListener('cancel', event => {
@@ -645,6 +687,8 @@ async function accountJob(job) {
   try { await job() } finally { accountBusy = false; render() }
 }
 app.addEventListener('click', event => {
+  const back = event.target.closest('[data-return-to]')
+  if (back) try { sessionStorage.setItem('uw-return', back.dataset.returnTo) } catch {}
   const mode = event.target.closest('[data-account-mode]') || event.target.closest('[data-account-mode-link]')
   if (mode) {
     accountMode = mode.dataset.accountMode || mode.dataset.accountModeLink
@@ -656,6 +700,8 @@ app.addEventListener('click', event => {
       await account.signOut()
       accountCard = null
       accountNotice = ''
+      for (const id of Object.keys(pairFlows)) { pairFlows[id].stop(); delete pairFlows[id] }
+      myPairs = null
       card = blankCard(language)
       confirmedCard = undefined
       try { localStorage.removeItem('uw-card'); localStorage.removeItem('uw-confirmed-card') } catch {}
@@ -749,6 +795,9 @@ app.addEventListener('click', event => {
         await account.confirmCard(card)
         accountCard = { ...accountCard, saved: true, published: true }
         accountNotice = 'confirmed'
+        let back = null
+        try { back = sessionStorage.getItem('uw-return'); sessionStorage.removeItem('uw-return') } catch {}
+        if (back) { const id = back.split('/')[1]; pairFlows[id]?.stop(); delete pairFlows[id]; location.hash = back }
       } catch { accountNotice = 'error' }
     })
   }
@@ -873,6 +922,9 @@ window.addEventListener('hashchange', () => {
   app.querySelector('main h1')?.setAttribute('tabindex','-1')
   app.querySelector('main h1')?.focus()
   if (location.hash === '#live') live.refresh()
+  const memberRoute = location.hash.match(/^#member\/(.+)$/)
+  if (memberRoute && account.signedIn && pairFlows[memberRoute[1]]) pairFlows[memberRoute[1]].refresh()
+  if (location.hash === '#inbox' && account.signedIn) { myPairs = myPairs ?? null; loadPairs() }
 })
 window.addEventListener('storage', event => {
   if (event.key === 'uw-demo') {
