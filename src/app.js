@@ -4,6 +4,7 @@ import { freshDemo, loadDemo, sendExchange, replyExchange, inviteEpisode, episod
 import { blankCard, validateCard } from './card.js'
 import { members, topics, regions, languages, languageNames } from './data.js'
 import { dictionary } from './i18n.js'
+import { resources, emergency, verifiedOn, resourceWho, resourceCosts, resourceHours, resourceNotes } from './resources.js'
 const app = document.querySelector('#app')
 const pages = {
   discover: ['Discover', '发现'],
@@ -53,23 +54,8 @@ const memberCard = (member, detail = false) => `
   ${tags(member.topics)}
   <blockquote><small>${t('Original', '原文')} · ${languages[member.lang]}</small>
   <span lang="${member.lang}">${esc(member.bio)}</span></blockquote>
-  ${detail ? translation(member) : `<div class="actions"><a class="button primary" href="#discover/${member.id}">${t('View card', '查看卡片')}</a></div>`}</article>
+  ${detail ? `<p class="note">${t('Shown in her own words. Cards are not translated.','以她自己的原话展示，卡片不做翻译。')}</p>` : `<div class="actions"><a class="button primary" href="#discover/${member.id}">${t('View card', '查看卡片')}</a></div>`}</article>
 `
-
-let retriedTranslation
-function translation(member) {
-  const translated = member.translations?.[language]
-  if (member.lang === language) return ''
-  if (!translated) {
-    const fallback = member.translations?.en
-    return `<p role="status">${retriedTranslation === member.id ?
-      t('Still unavailable. The original is above.','翻译仍不可用，原文见上方。') :
-      t('Translation unavailable. You can still read the original.','翻译暂不可用，仍可阅读原文。')}</p>
-      ${fallback ? `<blockquote lang="en"><small>${t('English fallback · sample','英文回退 · 样例')}</small>${esc(fallback)}</blockquote>` : ''}
-      <button data-retry-translation="${member.id}">${t('Try again','重试')}</button>`
-  }
-  return `<blockquote><small>${t('Sample translation','样例译文')} · ${languages[language]}</small>${esc(translated)}</blockquote>`
-}
 
 let topicFilter = ''
 let regionFilter = ''
@@ -398,7 +384,7 @@ const hints = {
 function livePreview() {
   return `<span class="cap">${t('Live preview','实时预览')}</span><h2>${t('How partners see you','伙伴看到的卡片')}</h2>
     ${card.name || card.bio ? sharedCard(card) : `<p class="note">${t('Your card appears here as you type.','填写时，卡片会显示在这里。')}</p>`}
-    <p class="note">${t('Viewers who use another language will also see a labelled translation under your original words.','使用其他语言的查看者，会在你的原文下方看到标注过的译文。')}</p>`
+    <p class="note">${t('Everyone sees your card in your own words. Cards are not translated.','所有人看到的都是你的原话，卡片不做翻译。')}</p>`
 }
 const otherHints = {
   place: [['Your own place · optional','其他地区 · 选填'],['For example: Hong Kong, or a city','例如：香港，或某个城市']],
@@ -606,15 +592,42 @@ const countries = {
 }
 const resourceTypes = { community: ['Community','社群'], selfHelp: ['Self-help','自助'],
   professional: ['Professional','专业服务'], situations: ['Specific situations','特定处境'] }
+const contactLabels = { call: ['Call','电话'], text: ['Text','短信'], whatsapp: ['WhatsApp','WhatsApp'], ussd: ['Dial','拨打'] }
+const telHref = (kind, value) => /^[+\d][\d\s-]*$/.test(value) ? ` href="${kind === 'text' ? 'sms' : 'tel'}:${value.replace(/[\s-]/g, '')}"` : ''
+function resourceCard(item) {
+  const verified = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(verifiedOn + 'T00:00:00Z'))
+  return `<article class="partner resource" data-resource-id="${item.id}"><span class="badge">${t(...countries[item.country])}</span>
+    <h3 lang="${item.langs[0] || 'en'}">${esc(item.name)}</h3>
+    <div class="chips"><span class="tag">${t(...resourceTypes[item.type])}</span></div>
+    <p>${t(...resourceWho[item.who])}</p>
+    <ul class="contacts">${item.contacts.map(([kind, value]) => `<li>${t(...contactLabels[kind])} · <a${telHref(kind, value)}>${esc(value)}</a></li>`).join('')}</ul>
+    <dl class="facts">${item.hours ? `<dt>${t('Hours','时间')}</dt><dd>${t(...resourceHours[item.hours])}</dd>` : ''}
+    ${item.cost ? `<dt>${t('Cost','费用')}</dt><dd>${t(...resourceCosts[item.cost])}</dd>` : ''}
+    <dt>${t('Languages','语言')}</dt><dd>${item.langs.length ? item.langs.map(id => languages[id]).join(' · ') : t('Not listed by the source','来源未列出')}</dd></dl>
+    ${(item.notes || []).map(id => `<p class="note">${t(...resourceNotes[id])}</p>`).join('')}
+    <p class="verified">✓ ${t('Verified {}','已核验 {}').replace('{}', verified)}</p>
+    <div class="actions">${item.url ? `<a class="button" href="${item.url}" target="_blank" rel="noopener noreferrer">${t('Official site','官方网站')} ↗</a>` : ''}
+    <a class="button" href="${item.source}" target="_blank" rel="noopener noreferrer">${t('Source we checked','核验来源')} ↗</a></div></article>`
+}
 function support() {
+  const { region = '', language: lang = '', type = '' } = resourceFilters
+  const list = resources.filter(item => (!region || item.country === region) && (!type || item.type === type)
+    && (!lang || item.langs.includes(lang) || (item.notes || []).includes('interpreters')))
+  const sos = region && emergency[region]
   return `<section class="hero"><h1>${t('Support near you','查找地区支持资源')}</h1>
     <p>${t('Choose the area, language and type of support you want to explore.','自主选择想查找的地区、语言与资源类型。')}</p></section>
+    <section class="panel urgent" role="note"><strong>${t('In danger right now?','此刻有危险？')}</strong>
+    ${sos ? t('Call {} for emergency services.','请拨打 {} 联系紧急服务。').replace('{}', `<a href="tel:${sos.split(' ')[0]}">${sos}</a>`)
+      : t('Call your local emergency number. Choose a country to see it.','请拨打当地紧急电话。选择国家后可看到号码。')}</section>
     <section class="panel"><div class="grid">
-    ${[['region', t('Region','地区'),countries],['language',t('Language','语言'),languages],['type',t('Type','类型'),resourceTypes]].map(([key,label,items]) =>
+    ${[['region', t('Country','国家'),countries],['language',t('Language','语言'),languages],['type',t('Type','类型'),resourceTypes]].map(([key,label,items]) =>
       `<label>${label}<select data-resource="${key}"><option value="">${t('Any','不限')}</option>
-      ${options(items,resourceFilters[key])}</select></label>`).join('')}</div></section>
-    <section class="panel" role="status"><h2>${t('Nothing verified here yet','此筛选范围内暂无已核验资源')}</h2>
-    <p>${t('The demo directory currently has no verified listings. You can try other filters.','演示目录目前没有已核验条目，可以更换筛选。')}</p></section>`
+      ${options(items,resourceFilters[key])}</select></label>`).join('')}</div>
+    <p class="note">${t('We only list services. We never contact them for you or share your card with them.','我们只列出服务信息，不会替你联系它们，也不会把你的卡片分享给它们。')}</p></section>
+    ${list.length ? `<p class="note" role="status">${t('{} verified services','{} 个已核验服务').replace('{}', list.length)}</p><section class="grid resources">${list.map(resourceCard).join('')}</section>`
+      : `<section class="panel" role="status"><h2>${t('Nothing verified here yet','此筛选范围内暂无已核验资源')}</h2>
+    <p>${t('We haven’t verified a service for this combination yet. Try another language or type.','这个组合还没有已核验的服务，可以换一种语言或类型试试。')}</p></section>`}
+    <p class="note">${t('Numbers and hours were checked against official pages on the date shown. Services can change, so check the official site before you rely on them.','号码和时间已于所示日期对照官方页面核验。服务可能变动，使用前请查看官方网站。')}</p>`
 }
 
 let live
@@ -767,12 +780,6 @@ app.addEventListener('click', event => {
     pendingMember = startExchange.dataset.startExchange
     pendingAction = 'exchange'
     location.hash = confirmedCard ? 'discover/' + pendingMember + '/exchange' : 'card'
-  }
-  const retry = event.target.closest('[data-retry-translation]')
-  if (retry) {
-    retriedTranslation = retry.dataset.retryTranslation
-    render()
-    app.querySelector('[data-retry-translation]').focus()
   }
   if (event.target.closest('[data-confirm-card]')) {
     errors = validateCard(card)

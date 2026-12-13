@@ -44,11 +44,24 @@ def run(lang, viewport, mobile):
         expect(page.get_by_text(T("No partners match yet", "暂时没有符合偏好的伙伴"))).to_be_visible()
         page.get_by_role("button", name=T("Clear filters", "清除筛选")).click()
         expect(page.get_by_role("heading", name="Mina", exact=True)).to_be_visible()
-        # UW-08b translation fallback (Aiko has only an English sample)
+        # UW-25 cards keep the author's own words, no automatic translation
         page.goto(URL + "#discover/aiko")
-        if lang == "zh":
-            expect(page.get_by_text("英文回退 · 样例")).to_be_visible()
-            b("Try again", "重试").click()
+        expect(page.get_by_text(T("Cards are not translated", "卡片不做翻译"))).to_be_visible()
+        expect(page.get_by_text("英文回退 · 样例")).to_have_count(0)
+        # UW-33 verified support directory
+        page.goto(URL + "#support")
+        expect(page.get_by_text(T("42 verified services", "42 个已核验服务"))).to_be_visible()
+        page.locator('[data-resource="region"]').select_option("jp")
+        expect(page.locator(".resource")).to_have_count(2)
+        expect(page.locator('.urgent')).not_to_contain_text("000")
+        page.locator('[data-resource="region"]').select_option("au")
+        expect(page.locator('.urgent a[href="tel:000"]')).to_be_visible()
+        expect(page.locator('.resource a[href="tel:131114"]')).to_be_visible()
+        expect(page.locator('.resource').first.get_by_role("link", name=re.compile(T("Source we checked", "核验来源")))).to_have_attribute("target", "_blank")
+        page.locator('[data-resource="type"]').select_option("selfHelp")
+        expect(page.get_by_text(T("Nothing verified here yet", "此筛选范围内暂无已核验资源"))).to_be_visible()
+        page.locator('[data-resource="type"]').select_option("")
+        page.locator('[data-resource="region"]').select_option("")
         # UW-06 / UW-07 / UW-09a fill a card from a partner's page and return
         page.goto(URL + "#discover/mina")
         b("Exchange cards", "交换卡片").click()
@@ -124,9 +137,9 @@ def run(lang, viewport, mobile):
         b("Run demo review", "执行演示审核").click()
         b("Publish demo", "演示发布").click()
         expect(page.get_by_text(T("Demo published", "演示发布完成"))).to_be_visible()
-        # UW-19 support empty state, progress kept
+        # UW-19/33 support directory, progress kept
         page.goto(URL + "#support")
-        expect(page.get_by_text(T("Nothing verified here yet", "此筛选范围内暂无已核验资源"))).to_be_visible()
+        expect(page.locator(".resource").first).to_be_visible()
         page.goto(URL + "#episodes")
         expect(page.get_by_text(T("Demo published", "演示发布完成"))).to_be_visible()
         if mobile:

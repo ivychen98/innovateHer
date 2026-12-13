@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
 
-const sources = await Promise.all(['data', 'card', 'demo', 'i18n', 'live-api', 'app'].map(async name =>
+const sources = await Promise.all(['data', 'resources', 'card', 'demo', 'i18n', 'live-api', 'app'].map(async name =>
   (await readFile(new URL('../src/' + name + '.js', import.meta.url), 'utf8'))
     .replace(/^import .*$/gm, '').replace(/^export /gm, '')))
 
@@ -35,7 +35,7 @@ test('discovery preserves topic and region filters after visiting a detail route
   assert.doesNotMatch(app.innerHTML, />Lucía<\/h3>/)
   location.hash = '#discover/mina'
   listeners.hashchange()
-  assert.match(app.innerHTML, /样例译文/)
+  assert.match(app.innerHTML, /卡片不做翻译/)
   location.hash = '#discover'
   listeners.hashchange()
   assert.match(app.innerHTML, /data-filter="topic" data-value="work" aria-pressed="true"/)
@@ -43,13 +43,29 @@ test('discovery preserves topic and region filters after visiting a detail route
   assert.match(app.innerHTML, /暂时没有符合偏好的伙伴/)
 })
 
-test('detail and support routes render translation fallback and verified-empty directory', () => {
+test('cards keep the author’s words and the support directory lists verified services', () => {
   const aiko = screen('#discover/aiko', 'zh')
-  assert.match(aiko.app.innerHTML, /英文回退/)
   assert.match(aiko.app.innerHTML, /大学院/)
+  assert.doesNotMatch(aiko.app.innerHTML, /英文回退|样例译文|data-retry-translation/)
+  assert.match(aiko.app.innerHTML, /卡片不做翻译/)
   const support = screen('#support')
-  assert.match(support.app.innerHTML, /Nothing verified here yet/)
-  assert.match(support.app.innerHTML, /Vietnam/)
+  assert.match(support.app.innerHTML, /42 verified services/)
+  assert.match(support.app.innerHTML, /href="tel:131114"/)
+  assert.match(support.app.innerHTML, /Verified Dec 13, 2026/)
+  assert.match(support.app.innerHTML, /We never contact them for you/)
+})
+
+test('support filters narrow by country, language and type, and show the emergency number', () => {
+  const { app, listeners } = screen('#support')
+  const pick = (key, value) => listeners.change({ target: { dataset: { resource: key }, value, matches: () => false } })
+  pick('region', 'au')
+  assert.match(app.innerHTML, /Call <a href="tel:000">000<\/a>/)
+  assert.match(app.innerHTML, /2 verified services/)
+  pick('type', 'situations')
+  assert.match(app.innerHTML, /1800RESPECT/)
+  assert.doesNotMatch(app.innerHTML, /Lifeline<\/h3>/)
+  pick('region', 'vn'); pick('type', 'selfHelp')
+  assert.match(app.innerHTML, /Nothing verified here yet/)
 })
 
 test('episode planning renders the shared topic, time zones and gated recording controls', () => {

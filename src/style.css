@@ -232,3 +232,12 @@ input[readonly]{opacity:.8}
 .tag.needs{background:var(--pink-btn);color:#4a1428;box-shadow:none}
 .plan .item{flex-wrap:wrap}
 @media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.urgent{background:var(--pink-btn);color:#4a1428;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.urgent a{color:inherit;font-weight:700}
+.resource .contacts{list-style:none;padding:0;margin:4px 0;font-weight:600}
+.resource .contacts a{color:var(--ink)}
+.resource .facts{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:4px 0;font-size:.9rem}
+.resource .facts dt{color:var(--muted)}
+.resource .facts dd{margin:0}
+.resource .verified{font-size:.82rem;color:#2e6b4f;margin:6px 0 0}
+.resource .actions{flex-wrap:wrap}
