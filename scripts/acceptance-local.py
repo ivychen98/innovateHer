@@ -1,0 +1,114 @@
+"""UW-20 browser acceptance for the local walkthrough (desktop and phone, English and Chinese).
+
+Usage: PORT=5199 npm run dev & python3 scripts/acceptance-local.py
+Needs: pip install playwright && playwright install chromium
+"""
+import os, re
+from playwright.sync_api import sync_playwright, expect
+
+URL = f"http://127.0.0.1:{os.environ.get('PORT', '5199')}/"
+
+
+def run(lang, viewport, mobile):
+    T = (lambda en, zh: zh) if lang == "zh" else (lambda en, zh: en)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
+        ctx = browser.new_context(viewport=viewport, is_mobile=mobile, has_touch=mobile)
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("dialog", lambda d: d.accept())
+        b = lambda en, zh: page.get_by_role("button", name=T(en, zh), exact=True)
+        act = lambda who: page.locator("[data-actor]").select_option(who)
+
+        # UW-02a/b language choice persists
+        page.goto(URL)
+        page.locator("dialog").get_by_role("button", name="简体中文" if lang == "zh" else "English").click()
+        page.reload()
+        expect(page.get_by_role("heading", name=T("Find someone to talk with.", "找一个可以聊聊的人。"))).to_be_visible()
+        # UW-03/04 browse and filter, recover from no results
+        page.locator('[data-filter="topic"]').select_option("motherhood")
+        page.locator('[data-filter="region"]').select_option("asia")
+        expect(page.get_by_text(T("No partners match yet", "暂时没有符合偏好的伙伴"))).to_be_visible()
+        page.get_by_role("button", name=T("Clear filters", "清除筛选")).click()
+        expect(page.get_by_role("heading", name="Mina", exact=True)).to_be_visible()
+        # UW-08b translation fallback (Aiko has only an English sample)
+        page.goto(URL + "#discover/aiko")
+        if lang == "zh":
+            expect(page.get_by_text("英文回退 · 样例")).to_be_visible()
+            b("Try again", "重试").click()
+        # UW-06 / UW-07 / UW-09a fill a card from a partner's page and return
+        page.goto(URL + "#discover/mina")
+        b("Exchange cards", "交换卡片").click()
+        expect(page).to_have_url(re.compile("#card$"))
+        page.locator("#my-card button.primary").click()
+        expect(page.get_by_role("alert")).to_be_visible()  # required fields
+        for name, value in {"name": "Ivy", "place": "Melbourne", "speech": "English, 中文", "email": "ivy@example.com"}.items():
+            page.locator(f'#my-card input[name="{name}"]').fill(value)
+        page.locator('#my-card select[name="gender"]').select_option("woman")
+        page.locator('#my-card textarea[name="bio"]').fill(T("New to work and learning to say no.", "刚工作，正在学习拒绝。"))
+        page.locator("#my-card button.primary").click()
+        expect(page.get_by_role("heading", name=T("How partners see you", "伙伴看到的卡片"))).to_be_visible()
+        assert "ivy@example.com" not in page.inner_text("main"), "email shown in preview"
+        b("Confirm my card", "确认卡片").click()
+        expect(page).to_have_url(re.compile("#discover/mina/exchange$"))
+        # UW-09b / UW-10 exchange and accept as B
+        b("Send demo invitation", "发出演示邀请").click()
+        act("mina")
+        b("Accept & share my card", "接受并分享我的卡片").click()
+        act("self")
+        expect(page.get_by_text(T("Cards exchanged", "已交换卡片")).first).to_be_visible()
+        # UW-11b withdraw on a second member, UW-12 gift on a third
+        page.goto(URL + "#discover/grace"); b("Exchange cards", "交换卡片").click(); b("Send demo invitation", "发出演示邀请").click()
+        page.locator('[data-exchange-response="withdrawn"]').click()
+        expect(page.get_by_text(T("Withdrawn", "已撤回"))).to_be_visible()
+        page.goto(URL + "#discover/lucia"); b("Send a card", "送卡片").click(); b("Confirm demo gift", "确认演示赠卡").click()
+        expect(page.get_by_text(T("Demo gift sent", "演示赠卡已送出"))).to_be_visible()
+        # UW-11a decline: Aiko declines
+        page.goto(URL + "#discover/aiko"); b("Exchange cards", "交换卡片").click(); b("Send demo invitation", "发出演示邀请").click()
+        act("aiko"); page.locator('[data-exchange-response="declined"]').click(); act("self")
+        expect(page.get_by_text(T("Declined", "已拒绝"))).to_be_visible()
+        # UW-13 invite and accept co-creation
+        page.locator('[data-invite-episode="mina"]').click()
+        act("mina"); b("Yes, let’s plan", "好，一起筹备").click()
+        # UW-14 topic: Mina proposes, A confirms
+        page.locator('[data-episode-form="propose-topic"] input').fill(T("Saying no at work", "在工作中学会拒绝"))
+        page.locator('[data-episode-form="propose-topic"] button').click()
+        expect(b("Confirm topic", "确认话题")).to_have_count(0)
+        act("self"); b("Confirm topic", "确认话题").click()
+        # UW-15 outlines, UW-16 booking, UW-17 consent and record
+        for who in ("self", "mina"):
+            act(who)
+            page.locator('[data-episode-form="save-outline"] textarea').fill("Intro, story, question")
+            b("Submit outline", "提交提纲").click()
+        act("self"); b("Send demo booking request", "发出演示预约请求").click()
+        act("mina"); b("Accept time", "接受时段").click()
+        for who in ("mina", "self"):
+            act(who); b("Agree to demo recording", "同意演示录音").click()
+        b("Start demo recording", "开始演示录音").click()
+        expect(page.get_by_text(T("Demo recording complete.", "演示录音已完成"))).to_be_visible()
+        # UW-18 approvals, revision resets them, review and publish
+        b("Approve this version", "批准此版本").click()
+        b("Create revised sample", "更新示例版本").click()
+        expect(b("Publish demo", "演示发布")).to_be_disabled()
+        for who in ("self", "mina"):
+            act(who); b("Approve this version", "批准此版本").click()
+        b("Run demo review", "执行演示审核").click()
+        b("Publish demo", "演示发布").click()
+        expect(page.get_by_text(T("Demo published", "演示发布完成"))).to_be_visible()
+        # UW-19 support empty state, progress kept
+        page.goto(URL + "#support")
+        expect(page.get_by_text(T("Nothing verified here yet", "此筛选范围内暂无已核验资源"))).to_be_visible()
+        page.goto(URL + "#episodes")
+        expect(page.get_by_text(T("Demo published", "演示发布完成"))).to_be_visible()
+        if mobile:
+            width = page.evaluate("document.documentElement.scrollWidth")
+            assert width <= viewport["width"], f"horizontal scroll on phone: {width}"
+        assert not errors, errors
+        browser.close()
+    print(f"PASS local {lang} {viewport['width']}x{viewport['height']}")
+
+
+for lang in ("en", "zh"):
+    run(lang, {"width": 1280, "height": 900}, False)
+    run(lang, {"width": 390, "height": 844}, True)

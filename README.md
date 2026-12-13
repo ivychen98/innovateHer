@@ -12,7 +12,17 @@ npm run dev
 
 Open <http://127.0.0.1:5173>. If port 5173 is in use, run `PORT=5175 npm run dev` and open <http://127.0.0.1:5175>.
 
-Run `npm run build` to generate `dist/` and `npm run preview` to preview the build at <http://127.0.0.1:4173>. Run `npm test` to check state transitions, page rendering, and the Supabase client flow. UW-20 desktop and mobile browser acceptance testing is still pending.
+Run `npm run build` to generate `dist/` and `npm run preview` to preview the build at <http://127.0.0.1:4173>. Run `npm test` to check state transitions, page rendering, and the Supabase client flow.
+
+Browser acceptance (optional, needs `pip install playwright` and `playwright install chromium`), with the site running on port 5199:
+
+```sh
+PORT=5199 npm run dev &
+python3 scripts/acceptance-local.py   # UW-20 local walkthrough: EN/ZH, desktop and phone
+python3 scripts/acceptance-live.py    # two-account demo: A, B and a third account in separate sessions
+```
+
+`acceptance-live.py` replaces Supabase with an in-memory copy of the database rules, so it never touches the real project. Verify the real project by hand with the steps below.
 
 See the [issue backlog](docs/mvp-issues.md) and [version control guide](docs/version-control.md).
 
@@ -31,15 +41,22 @@ Drafts and activity are stored in the current browser. Reset the walkthrough fro
 
 ### Set up a fresh Supabase project
 
-1. Apply [the Supabase migration](supabase/migrations/202612130001_exchange_and_cocreation.sql). If using a different project, update the project URL and public key in [the browser client](src/live-api.js).
-2. In **Authentication → Users**, create and auto-confirm `unburwomen-a@example.com` and `unburwomen-b@example.com`. Set a separate password for each test account. The existing Unburwomen project already has the migration and both test accounts.
+1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
+2. In **Authentication → Users**, create and auto-confirm `unburwomen-a@example.com` and `unburwomen-b@example.com`. Set a separate password for each test account. The existing Unburwomen project already has both test accounts.
 
 ### Run the demo
 
-1. Open **Two-account demo** (`/#live`) in two separate browser sessions, such as a regular window and a private window. Sign in as A in one session and B in the other.
-2. A sends a card exchange request. B selects **Refresh inbox** and accepts it.
-3. A selects **Invite B to co-create**. B refreshes the inbox and accepts the invitation.
-4. One participant proposes a topic. The other refreshes and selects **Confirm this topic**.
-5. Either participant selects **Start co-creating**. After refreshing, both see **Co-creation started**.
+1. Start the site: `PORT=5175 npm run dev`, then open <http://127.0.0.1:5175/#live> (or **Try the two-account demo** on Discover).
+2. Use two separate browser sessions, such as a regular window and a private window (each tab keeps its own sign-in). Sign in as A in one and B in the other. Type the passwords yourself; they are not stored in the project.
+3. If an earlier run already finished, select **Reset demo for both** and confirm.
+4. Follow the progress bar and the **Next** line. Each page updates every few seconds, so there is no need to reload:
+   1. A: **Send card exchange request to B**.
+   2. B: the request appears in the on-site inbox → **Accept exchange**.
+   3. A: **Invite B to co-create**.
+   4. B: **Accept co-creation**.
+   5. Either person proposes a topic; the other selects **Confirm this topic** (the proposer cannot confirm her own).
+   6. Either person selects **Start co-creating**. After reloading, both see **Co-creation started**.
+
+Real (Supabase): sign-in, exchange, co-creation invitation, topic and start. Simulated (local walkthrough, browser storage): cards, gifts, outlines, booking, recording and publishing. Deferred: email notifications and return links (UW-26b), real recording and public publishing.
 
 Exchange and co-creation notifications appear in the on-site inbox. Test accounts sign in with email and password. Returning to an invitation from an email link (UW-26b) is deferred.
