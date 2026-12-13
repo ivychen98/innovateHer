@@ -30,15 +30,16 @@ test('discovery preserves topic and region filters after visiting a detail route
   const { app, location, listeners } = screen('#discover', 'zh')
   assert.match(app.innerHTML, /为你推荐/)
   assert.match(app.innerHTML, /Lucía/)
-  listeners.change({ target: { dataset: { filter: 'topic' }, value: 'work', matches: () => false } })
+  const chip = (filter, value) => ({ target: { closest: selector => selector === 'button[data-filter]' ? { dataset: { filter, value } } : null } })
+  listeners.click(chip('topic', 'work'))
   assert.doesNotMatch(app.innerHTML, />Lucía<\/h3>/)
   location.hash = '#discover/mina'
   listeners.hashchange()
   assert.match(app.innerHTML, /样例译文/)
   location.hash = '#discover'
   listeners.hashchange()
-  assert.match(app.innerHTML, /<option value="work" selected>/)
-  listeners.change({ target: { dataset: { filter: 'region' }, value: 'africa', matches: () => false } })
+  assert.match(app.innerHTML, /data-filter="topic" data-value="work" aria-pressed="true"/)
+  listeners.click(chip('region', 'africa'))
   assert.match(app.innerHTML, /暂时没有符合偏好的伙伴/)
 })
 

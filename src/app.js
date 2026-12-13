@@ -58,21 +58,25 @@ const times = { evenings: ['Weekday evenings','工作日晚上'], weekends: ['We
 const experiences = { similar: ['Similar','相似'], different: ['Different','不同'] }
 const options = (dictionary, selected) => Object.entries(dictionary).map(([id, label]) =>
   `<option value="${id}"${id === selected ? ' selected' : ''}>${Array.isArray(label) ? t(...label) : label}</option>`).join('')
+const pressed = (filter, value, current, label) =>
+  `<button type="button" class="chip" data-filter="${filter}" data-value="${value}" aria-pressed="${current === value}">${label}</button>`
 function filters() {
-  return `<section class="panel"><h2>${t('Find partners your way', '按你的偏好找伙伴')}</h2>
-    <label>${t('Topics I’d like to talk about', '想聊的话题')}
-    <select data-filter="topic"><option value="">${t('Any topic', '不限话题')}</option>
-    ${options(topics, topicFilter)}</select></label>
-    <label>${t('Regions I’d like to meet', '想认识的地区')}
-    <select data-filter="region"><option value="">${t('Any region', '不限地区')}</option>
-    <option value="unsure"${regionFilter === 'unsure' ? ' selected' : ''}>${t('Not sure yet', '还没想好')}</option>
-    ${options(regions, regionFilter)}</select></label>
-    <details><summary>${t('More partner preferences', '更多伙伴偏好')}</summary>
+  return `<section class="panel"><div class="section-head"><div><span class="cap">${t('Preferences · optional','偏好 · 选填')}</span>
+    <h2>${t('Find partners your way', '按你的偏好找伙伴')}</h2></div>
+    <small>${t('Browse first. Add preferences whenever you like.','可以先浏览，随时再加偏好。')}</small></div>
+    <div role="group" aria-labelledby="topic-label"><p class="label" id="topic-label">${t('Topics I’d like to talk about', '想聊的话题')}</p>
+    <div class="chips">${Object.entries(topics).map(([id, label]) => pressed('topic', id, topicFilter, t(...label))).join('')}</div></div>
+    <div role="group" aria-labelledby="region-label"><p class="label" id="region-label">${t('Regions I’d like to meet', '想认识的地区')}</p>
+    <div class="seg">${pressed('region', '', regionFilter, t('Any region','不限地区'))}${pressed('region', 'unsure', regionFilter, t('Not sure yet','还没想好'))}
+    ${Object.entries(regions).map(([id, label]) => pressed('region', id, regionFilter, t(...label))).join('')}</div></div>
+    <details${Object.values(preferences).some(Boolean) ? ' open' : ''}><summary>${t('More partner preferences', '更多伙伴偏好')} <small>${t('All optional','均为选填')}</small></summary>
     <form id="preferences"><div class="grid">
     ${[['speech',t('Chat language','对话语言'),languages], ['time',t('When I’m free','可用时间'),times], ['experience',t('Experiences','经历'),experiences]].map(([key,label,values]) =>
       `<label>${label}<select name="${key}"><option value="">${t('No preference','无偏好')}</option>${options(values,preferences[key])}</select></label>`).join('')}
-    </div><button class="primary">${t('Update recommendations','更新推荐')}</button></form></details>
-    <div class="actions"><button data-clear>${t('Clear all','清除全部')}</button></div></section>`
+    </div><p class="note">${t('Interface language and chat language are separate. We never guess how well you speak from your settings.','界面语言和对话语言相互独立，我们不会根据设置推测你的语言水平。')}</p>
+    <button class="blue">${t('Update recommendations','更新推荐')}</button></form></details>
+    <div class="actions"><button data-clear>${t('Clear all','清除全部')}</button>
+    <small class="count" role="status">${t(`Showing ${results().length} demo partners`,`显示 ${results().length} 位演示伙伴`)}</small></div></section>`
 }
 function results() {
   return members.filter(member => (!topicFilter || member.topics.includes(topicFilter)) &&
@@ -193,38 +197,63 @@ const labels = {
   bioLength: ['Use at most 200 characters for your introduction.','自我介绍最多 200 个字符。'],
 }
 function sharedCard(profile, includeAvailability = false) {
-  return `<article class="partner"><h2>${esc(profile.name)}</h2>
-    <p>${esc(profile.place)} · ${esc(profile.speech)}</p>${tags(profile.topics)}
+  return `<article class="partner"><span class="avatar mine" aria-hidden="true"></span><h2>${esc(profile.name)}</h2>
+    <p>${[profile.place, profile.speech].filter(Boolean).map(esc).join(' · ')}</p>${tags(profile.topics)}
     ${profile.bio ? `<blockquote><small>${t('Original','原文')} · ${languages[profile.lang]}</small>
     <span lang="${profile.lang}">${esc(profile.bio)}</span></blockquote>` : ''}
     ${includeAvailability && profile.availability ? `<p>${t('Availability','可用时间')} · ${esc(profile.availability)}</p>` : ''}</article>`
 }
 function cardPreview() {
-  return `<h1>${t('How partners see you','伙伴看到的卡片')}</h1>
+  return `<div class="hero"><h1>${t('How partners see you','伙伴看到的卡片')}</h1>
+    <p>${t('Check what partners will see before you confirm.','确认之前，看看伙伴会看到什么。')}</p></div><section class="panel preview-panel">
     ${sharedCard(card)}${card.availability ? `<p>${t('Visible after exchange','交换后可见')} · ${esc(card.availability)}</p>` : ''}<div class="actions"><a class="button" href="#card">${t('Edit','继续编辑')}</a>
-    <button class="primary" data-confirm-card>${t('Confirm my card','确认卡片')}</button></div>`
+    <button class="primary" data-confirm-card>${t('Confirm my card','确认卡片')}</button></div>
+    <p class="note">${t('Your email is never shown on your card.','你的邮箱不会显示在卡片上。')}</p></section>`
+}
+const hints = {
+  name: ['What should partners call you? Any language.','伙伴怎么称呼你？任何语言都可以。'],
+  place: ['Pick the place you want to show. We don’t use your location.','填写你愿意展示的地方，我们不会读取你的定位。'],
+  speech: ['For example: 简体中文 · Native, English · Fluent','例如：简体中文 · 母语，English · 流利'],
+  gender: ['Women, trans women and anyone who identifies as a woman are welcome.','欢迎女性、跨性别女性以及所有认同自己为女性的人。'],
+  email: ['Used only for your account. Never shown to partners.','只用于你的账号，不会展示给伙伴。'],
+  bio: ['Share only what you’re comfortable with. We won’t add anything.','只写你愿意分享的内容，我们不会替你添加。'],
+  availability: ['Shared only after you exchange cards.','交换卡片后才会显示。'],
+}
+function livePreview() {
+  return `<span class="cap">${t('Live preview','实时预览')}</span><h2>${t('How partners see you','伙伴看到的卡片')}</h2>
+    ${card.name || card.bio ? sharedCard(card) : `<p class="note">${t('Your card appears here as you type.','填写时，卡片会显示在这里。')}</p>`}
+    <p class="note">${t('Viewers who use another language will also see a labelled translation under your original words.','使用其他语言的查看者，会在你的原文下方看到标注过的译文。')}</p>`
 }
 function cardForm() {
-  const field = (key, type = 'text') => `<label>${t(...labels[key])}
-    <input name="${key}" type="${type}" value="${esc(card[key])}" ${errors.includes(key) ? 'aria-invalid="true"' : ''}></label>`
-  return `<h1>${t('Your card','我的卡片')}</h1><section class="panel">
-    ${confirmedCard ? `<p class="badge">${t('Confirmed card available','已确认的卡片可供使用')}</p>` : ''}
-    <p>${t('Demo only. Use a fictional email and details.', '仅供演示。请填写虚构邮箱及资料。')}</p>
+  const required = `<span class="req">${t('Required','必填')}</span>`
+  const field = (key, type = 'text', extra = '') => `<label>${t(...labels[key])} ${extra}
+    <input name="${key}" type="${type}" value="${esc(card[key])}" ${errors.includes(key) ? 'aria-invalid="true"' : ''}>
+    <small>${t(...hints[key])}${key === 'name' ? ` <span data-count="name">${[...(card.name || '')].length} / 30</span>` : ''}</small></label>`
+  return `<div class="hero"><h1>${t('Your card','我的卡片')}</h1>
+    <p>${t('Saved as a draft on this device. Nothing is sent until you choose to.','草稿保存在此设备上，在你主动选择之前不会发送任何内容。')}</p></div>
+    <div class="two card-layout"><section class="panel">
+    <div class="section-head"><span class="cap">${t('Personal info card · Form','个人卡片 · 表单')}</span>
+    ${confirmedCard ? `<span class="badge">${t('Confirmed card available','已确认的卡片可供使用')}</span>` : ''}</div>
+    <p class="note">${t('Demo only. Use a fictional email and details.', '仅供演示。请填写虚构邮箱及资料。')}</p>
     ${errors.length ? `<ul role="alert" class="error">${errors.map(key => `<li>${key.endsWith('Length') || key === 'emailFormat' ?
       t(...labels[key]) : t('Required: ','必填：') + t(...labels[key])}</li>`).join('')}</ul>` : ''}
     ${cardNotice ? `<p role="status">${cardNotice === 'saved' ? t('Draft saved on this device.','草稿已保存在此设备。') : t('Couldn’t save. Your entries are still here. Try again.','保存失败，输入已保留。请重试。')}</p>` : ''}
     <form id="my-card" novalidate>
-    <div class="grid">${field('name')}${field('place')}${field('speech')}
-    <label>${t(...labels.gender)}<select name="gender"><option value="">${t('Choose','请选择')}</option>
-    ${options({ woman: ['Woman','女性'], trans: ['Trans woman','跨性别女性'], identity: ['I identify as a woman','我认同为女性'] },card.gender)}</select></label>
-    ${field('email','email')}</div>
-    <fieldset><legend>${t('Topics · optional','话题 · 选填')}</legend><div class="chips">
+    ${field('name','text',required)}${field('place','text',required)}${field('speech','text',required)}
+    <label>${t(...labels.gender)} ${required}<select name="gender" ${errors.includes('gender') ? 'aria-invalid="true"' : ''}><option value="">${t('Choose','请选择')}</option>
+    ${options({ woman: ['Woman','女性'], trans: ['Trans woman','跨性别女性'], identity: ['I identify as a woman','我认同为女性'] },card.gender)}</select>
+    <small>${t(...hints.gender)}</small></label>
+    ${field('email','email',required)}
+    <p class="divider"><span>${t('Optional','选填')}</span></p>
+    <fieldset><legend>${t('Topics I’d like to talk about','想聊的话题')}</legend><div class="chips">
     ${Object.entries(topics).map(([key,label]) => `<label><input type="checkbox" name="topics" value="${key}" ${card.topics.includes(key) ? 'checked' : ''}> ${t(...label)}</label>`).join('')}</div></fieldset>
-    <label>${t(...labels.bio)}<textarea name="bio">${esc(card.bio)}</textarea></label>
+    <label>${t(...labels.bio)}<textarea name="bio">${esc(card.bio)}</textarea>
+    <small>${t(...hints.bio)} <span data-count="bio">${[...(card.bio || '')].length} / 200</span></small></label>
     <label>${t('Original language','原文语言')}<select name="lang">${options(languages,card.lang)}</select></label>
     ${field('availability')}
-    <button class="primary">${t('Preview my card','预览卡片')}</button>
-    <button value="save">${t('Save draft','保存草稿')}</button></form></section>`
+    <div class="actions"><button class="primary">${t('Preview my card','预览卡片')}</button>
+    <button value="save">${t('Save draft','保存草稿')}</button></div></form></section>
+    <aside class="panel preview-panel" id="card-preview" aria-live="polite">${livePreview()}</aside></div>`
 }
 
 function captureCard(form) {
@@ -428,6 +457,15 @@ function render() {
 }
 
 app.addEventListener('click', event => {
+  const chip = event.target.closest('button[data-filter]')
+  if (chip) {
+    const { filter, value } = chip.dataset
+    if (filter === 'topic') topicFilter = topicFilter === value ? '' : value
+    if (filter === 'region') regionFilter = value
+    render()
+    app.querySelector(`[data-filter="${filter}"][data-value="${value}"]`)?.focus()
+    return
+  }
   if (event.target.closest('[data-reset-demo]') && confirm(t('Reset invitations and episode progress?','重置邀请和播客进度？'))) {
     updateDemo(state => Object.assign(state, freshDemo()))
   }
@@ -529,7 +567,14 @@ app.addEventListener('submit', event => {
   }
 })
 app.addEventListener('input', event => {
-  if (event.target.form?.id === 'my-card') captureCard(event.target.form)
+  if (event.target.form?.id !== 'my-card') return
+  captureCard(event.target.form)
+  const preview = app.querySelector('#card-preview')
+  if (preview) preview.innerHTML = livePreview()
+  for (const [key, max] of [['name', 30], ['bio', 200]]) {
+    const counter = app.querySelector(`[data-count="${key}"]`)
+    if (counter) counter.textContent = [...(card[key] || '')].length + ' / ' + max
+  }
 })
 app.addEventListener('change', event => {
   if (event.target.matches('[data-actor]')) {

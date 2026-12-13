@@ -27,8 +27,8 @@ def run(lang, viewport, mobile):
         page.reload()
         expect(page.get_by_role("heading", name=T("Find someone to talk with.", "找一个可以聊聊的人。"))).to_be_visible()
         # UW-03/04 browse and filter, recover from no results
-        page.locator('[data-filter="topic"]').select_option("motherhood")
-        page.locator('[data-filter="region"]').select_option("asia")
+        page.locator('[data-filter="topic"][data-value="motherhood"]').click()
+        page.locator('[data-filter="region"][data-value="asia"]').click()
         expect(page.get_by_text(T("No partners match yet", "暂时没有符合偏好的伙伴"))).to_be_visible()
         page.get_by_role("button", name=T("Clear filters", "清除筛选")).click()
         expect(page.get_by_role("heading", name="Mina", exact=True)).to_be_visible()
@@ -43,6 +43,9 @@ def run(lang, viewport, mobile):
         expect(page).to_have_url(re.compile("#card$"))
         page.locator("#my-card button.primary").click()
         expect(page.get_by_role("alert")).to_be_visible()  # required fields
+        page.locator('#my-card input[name="name"]').fill("Ivy")
+        expect(page.locator("#card-preview")).to_contain_text("Ivy")  # live preview
+        expect(page.locator('[data-count="name"]')).to_have_text("3 / 30")
         for name, value in {"name": "Ivy", "place": "Melbourne", "speech": "English, 中文", "email": "ivy@example.com"}.items():
             page.locator(f'#my-card input[name="{name}"]').fill(value)
         page.locator('#my-card select[name="gender"]').select_option("woman")
@@ -50,6 +53,7 @@ def run(lang, viewport, mobile):
         page.locator("#my-card button.primary").click()
         expect(page.get_by_role("heading", name=T("How partners see you", "伙伴看到的卡片"))).to_be_visible()
         assert "ivy@example.com" not in page.inner_text("main"), "email shown in preview"
+        expect(page.get_by_role("heading", name="Ivy")).to_be_visible()
         b("Confirm my card", "确认卡片").click()
         expect(page).to_have_url(re.compile("#discover/mina/exchange$"))
         # UW-09b / UW-10 exchange and accept as B
