@@ -688,6 +688,7 @@ const countries = {
 }
 const resourceTypes = { community: ['Community','社群'], selfHelp: ['Self-help','自助'],
   professional: ['Professional','专业服务'], situations: ['Specific situations','特定处境'] }
+const emergencyKinds = { any: ['Emergency','紧急电话'], police: ['Police','报警'], ambulance: ['Ambulance','急救'], mobile: ['From a mobile','手机拨打'] }
 const contactLabels = { call: ['Call','电话'], text: ['Text','短信'], whatsapp: ['WhatsApp','WhatsApp'], ussd: ['Dial','拨打'] }
 const telHref = (kind, value) => /^[+\d][\d\s-]*$/.test(value) ? ` href="${kind === 'text' ? 'sms' : 'tel'}:${value.replace(/[\s-]/g, '')}"` : ''
 function resourceCard(item) {
@@ -713,7 +714,7 @@ function support() {
   return `<section class="hero"><h1>${t('Support near you','查找地区支持资源')}</h1>
     <p>${t('Choose the area, language and type of support you want to explore.','自主选择想查找的地区、语言与资源类型。')}</p></section>
     <section class="panel urgent" role="note"><strong>${t('In danger right now?','此刻有危险？')}</strong>
-    ${sos ? t('Call {} for emergency services.','请拨打 {} 联系紧急服务。').replace('{}', `<a href="tel:${sos.split(' ')[0]}">${sos}</a>`)
+    ${sos ? `${t('Call','请拨打')} ${sos.map(([kind, number]) => `<span class="sos">${t(...emergencyKinds[kind])} <a href="tel:${number}">${number}</a></span>`).join(' · ')}`
       : t('Call your local emergency number. Choose a country to see it.','请拨打当地紧急电话。选择国家后可看到号码。')}</section>
     <section class="panel"><div class="grid">
     ${[['region', t('Country','国家'),countries],['language',t('Language','语言'),languages],['type',t('Type','类型'),resourceTypes]].map(([key,label,items]) =>

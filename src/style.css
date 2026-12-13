@@ -273,3 +273,4 @@ label.check input[type=radio],label.check input[type=checkbox]{width:20px;height
 .level span{display:block;height:100%;width:var(--level,0%);background:linear-gradient(90deg,#9fd3c7,#c76a8c);transition:width .12s}
 .room-download{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .room button[aria-pressed=true]{background:var(--blue-btn)}
+.urgent .sos{white-space:nowrap}

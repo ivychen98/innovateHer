@@ -59,7 +59,10 @@ test('support filters narrow by country, language and type, and show the emergen
   const { app, listeners } = screen('#support')
   const pick = (key, value) => listeners.change({ target: { dataset: { resource: key }, value, matches: () => false } })
   pick('region', 'au')
-  assert.match(app.innerHTML, /Call <a href="tel:000">000<\/a>/)
+  assert.match(app.innerHTML, /Emergency <a href="tel:000">000<\/a>/)
+  pick('region', 'cn')
+  assert.match(app.innerHTML, /Police <a href="tel:110">110<\/a>.*Ambulance <a href="tel:120">120<\/a>/s)
+  pick('region', 'au')
   assert.match(app.innerHTML, /2 verified services/)
   pick('type', 'situations')
   assert.match(app.innerHTML, /1800RESPECT/)
@@ -92,3 +95,11 @@ test('interface switches to Traditional Chinese, Korean, Japanese, Spanish, Viet
   assert.match(screen('#discover', 'hi').app.innerHTML, /4 डेमो साथी दिख रही हैं/)
 })
 
+test('every card country has an emergency number on the support page', () => {
+  const { app, listeners } = screen('#support')
+  const countries = ['au','nz','us','ca','mx','br','cn','in','jp','kr','id','sg','th','vn','za','ke','ng','gb','fr','de','es']
+  for (const code of countries) {
+    listeners.change({ target: { dataset: { resource: 'region' }, value: code, matches: () => false } })
+    assert.match(app.innerHTML, /class="sos">[^<]+<a href="tel:\d+">/, code)
+  }
+})

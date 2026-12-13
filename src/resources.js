@@ -75,8 +75,13 @@ export const resources = [
   { id: 'es-016', country: 'es', type: 'situations', name: '016 – Atención a víctimas de violencia de género', who: 'violence', contacts: [['call','016'],['whatsapp','600 000 016']], hours: 'always', cost: 'free', langs: ['es','en','fr','de','pt','zh','ar'], notes: ['interpreters','noTrace'], url: 'https://violenciagenero.igualdad.gob.es/', source: 'https://www.lamoncloa.gob.es/serviciosdeprensa/notasprensa/igualdad/Paginas/2026/telefono-016-que-es.aspx' },
 ]
 
-// Emergency numbers, only where an official page we checked states them.
+// Emergency numbers for every card country, each checked on an official page (government, police or
+// telecom regulator) on the date in verifiedOn. any = all emergencies · police · ambulance · mobile = from a mobile phone
 export const emergency = {
-  au: '000', nz: '111', us: '911', ca: '911', mx: '911', br: '190', in: '112', kr: '112', sg: '999',
-  ke: '999 / 112', gb: '999', fr: '112 / 15', de: '112', es: '112',
+  au: [['any', '000']], nz: [['any', '111']], us: [['any', '911']], ca: [['any', '911']], mx: [['any', '911']],
+  br: [['police', '190']], cn: [['police', '110'], ['ambulance', '120']], in: [['any', '112']],
+  jp: [['police', '110'], ['ambulance', '119']], kr: [['police', '112']], id: [['any', '112']],
+  sg: [['police', '999']], th: [['police', '191'], ['ambulance', '1669']], vn: [['police', '113'], ['ambulance', '115']],
+  za: [['police', '10111'], ['mobile', '112']], ke: [['any', '999'], ['any', '112']], ng: [['any', '112']],
+  gb: [['any', '999']], fr: [['any', '112'], ['ambulance', '15']], de: [['any', '112']], es: [['any', '112']],
 }

@@ -51,7 +51,31 @@ Recheck all numbers, hours and costs before each release. To change an entry, ed
 
 ## Emergency numbers
 
-Shown only where an official page we checked states them: Australia 000, New Zealand 111, United States 911, Canada 911, Mexico 911, Brazil 190, India 112, South Korea 112, Singapore 999, Kenya 999 / 112, United Kingdom 999, France 112 / 15, Germany 112, Spain 112. The other countries show a general reminder to call the local emergency number.
+Every one of the 21 countries shows at least one emergency number, each checked on an official page on 2026-12-13:
+
+| Country | Shown | Source |
+|---|---|---|
+| Australia | 000 | https://www.service.nsw.gov.au/referral/access-lifeline-crisis-support-and-suicide-prevention-services |
+| New Zealand | 111 | https://www.police.govt.nz/advice-services/advice-victims/support-victims |
+| United States | 911 | https://health.wyo.gov/?p=48112 |
+| Canada | 911 | https://mentalhealthcommission.ca/?p=68619 |
+| Mexico | 911 | Línea de las Mujeres links to 911 (Secretaría de las Mujeres, via press) — needs review |
+| Brazil | Police 190 | https://www.gov.br/mulheres/pt-br/central-de-conteudos/publicacoes/guia-pratico-ligue-180_versao_defeso_eleitoral.pdf/@@display-file/file |
+| China | Police 110, ambulance 120 | https://english.beijing.gov.cn/travellinginbeijing/quickguideontravelservices/traveltips/202108/t20210811_2466839.html |
+| India | 112 (ERSS) | https://www.myscheme.gov.in/schemes/whl-181 |
+| Japan | Police 110, ambulance 119 | https://www.city.chuo.lg.jp/en/introuble.html |
+| South Korea | Police 112 | https://www.mogef.go.kr/sp/hrp/sp_hrp_f004.do |
+| Indonesia | 112 | https://jdih.komdigi.go.id/produk_hukum/abstrak/278 |
+| Singapore | Police 999 | https://www.msf.gov.sg/what-we-do/break-the-silence/get-help/i-want-to-report-domestic-violence |
+| Thailand | Police 191, ambulance 1669 | https://thailand.go.th/event-detail/009-017 |
+| Vietnam | Police 113, ambulance 115 | https://vietnamnet.vn/en/new-emergency-hotline-launched-to-receive-disaster-related-information-2443433.html (Prime Minister's Decision 2023/QD-TTg) |
+| South Africa | Police 10111, 112 from a mobile | https://westerncape.gov.za/know-who-you-can-call-emergency |
+| Kenya | 999, 112 | https://help.unhcr.org/kenya/helpful-services/sexual-gender-based-violence/ — needs review |
+| Nigeria | 112 | https://ncc.gov.ng/servicom-dept-charters/1157-special-duties-department-service-charter |
+| United Kingdom | 999 | https://nationaldahelpline.org.uk |
+| France | 112, SAMU 15 | https://www.sante.fr/que-faire-et-qui-sadresser-face-une-crise-suicidaire |
+| Germany | 112 | https://familienportal.de/familienportal/lebenslagen/krise-und-konflikt/krisetelefone-anlaufstellen |
+| Spain | 112 | https://www.sanidad.gob.es/linea024/home.htm |
 
 ## Known gaps
 

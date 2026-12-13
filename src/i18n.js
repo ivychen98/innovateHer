@@ -528,7 +528,11 @@ export const dictionary = {
   "Download my recording": "下載我的錄音",
   "Each of you records on your own device and keeps your own copy. Nothing is uploaded.": "你們各自在自己的裝置上錄音並保留自己的一份，不會上傳。",
   "If the connection drops, we keep what’s already recorded.": "如果連線中斷，已錄下的內容會保留。",
-  "Either of you can take back your agreement at any time; recording stops on both devices.": "任何一方都可以隨時撤回同意，雙方裝置上的錄音都會停止。"
+  "Either of you can take back your agreement at any time; recording stops on both devices.": "任何一方都可以隨時撤回同意，雙方裝置上的錄音都會停止。",
+  "Emergency": "緊急電話",
+  "Police": "報警",
+  "Ambulance": "急救",
+  "From a mobile": "手機撥打"
  },
  "ko": {
   "Demo member": "데모 멤버",
@@ -1057,7 +1061,11 @@ export const dictionary = {
   "Download my recording": "내 녹음 내려받기",
   "Each of you records on your own device and keeps your own copy. Nothing is uploaded.": "각자 자기 기기에서 녹음하고 각자 한 부씩 보관해요. 아무것도 업로드되지 않아요.",
   "If the connection drops, we keep what’s already recorded.": "연결이 끊겨도 이미 녹음된 내용은 남아 있어요.",
-  "Either of you can take back your agreement at any time; recording stops on both devices.": "누구든 언제든 동의를 철회할 수 있고, 그러면 두 기기 모두 녹음이 멈춰요."
+  "Either of you can take back your agreement at any time; recording stops on both devices.": "누구든 언제든 동의를 철회할 수 있고, 그러면 두 기기 모두 녹음이 멈춰요.",
+  "Emergency": "긴급 전화",
+  "Police": "경찰",
+  "Ambulance": "구급",
+  "From a mobile": "휴대전화로"
  },
  "ja": {
   "Demo member": "デモメンバー",
@@ -1586,7 +1594,11 @@ export const dictionary = {
   "Download my recording": "自分の録音をダウンロード",
   "Each of you records on your own device and keeps your own copy. Nothing is uploaded.": "それぞれが自分の端末で録音し、自分の分を保管します。何もアップロードされません。",
   "If the connection drops, we keep what’s already recorded.": "接続が切れても、録音済みの内容は残ります。",
-  "Either of you can take back your agreement at any time; recording stops on both devices.": "どちらもいつでも同意を取り消せます。取り消すと両方の端末で録音が止まります。"
+  "Either of you can take back your agreement at any time; recording stops on both devices.": "どちらもいつでも同意を取り消せます。取り消すと両方の端末で録音が止まります。",
+  "Emergency": "緊急通報",
+  "Police": "警察",
+  "Ambulance": "救急",
+  "From a mobile": "携帯電話から"
  },
  "es": {
   "Demo member": "Miembro de demostración",
@@ -2115,7 +2127,11 @@ export const dictionary = {
   "Download my recording": "Descargar mi grabación",
   "Each of you records on your own device and keeps your own copy. Nothing is uploaded.": "Cada una graba en su propio dispositivo y guarda su propia copia. No se sube nada.",
   "If the connection drops, we keep what’s already recorded.": "Si se corta la conexión, lo ya grabado se conserva.",
-  "Either of you can take back your agreement at any time; recording stops on both devices.": "Cualquiera puede retirar su aceptación en cualquier momento; la grabación se detiene en ambos dispositivos."
+  "Either of you can take back your agreement at any time; recording stops on both devices.": "Cualquiera puede retirar su aceptación en cualquier momento; la grabación se detiene en ambos dispositivos.",
+  "Emergency": "Emergencias",
+  "Police": "Policía",
+  "Ambulance": "Ambulancia",
+  "From a mobile": "Desde un móvil"
  },
  "vi": {
   "Demo member": "Thành viên demo",
@@ -2644,7 +2660,11 @@ export const dictionary = {
   "Download my recording": "Tải bản ghi của tôi",
   "Each of you records on your own device and keeps your own copy. Nothing is uploaded.": "Mỗi người ghi trên thiết bị của mình và giữ bản của riêng mình. Không có gì được tải lên.",
   "If the connection drops, we keep what’s already recorded.": "Nếu mất kết nối, phần đã ghi vẫn được giữ.",
-  "Either of you can take back your agreement at any time; recording stops on both devices.": "Bất kỳ ai cũng có thể rút lại đồng ý bất cứ lúc nào; việc ghi âm sẽ dừng trên cả hai thiết bị."
+  "Either of you can take back your agreement at any time; recording stops on both devices.": "Bất kỳ ai cũng có thể rút lại đồng ý bất cứ lúc nào; việc ghi âm sẽ dừng trên cả hai thiết bị.",
+  "Emergency": "Khẩn cấp",
+  "Police": "Công an",
+  "Ambulance": "Cấp cứu",
+  "From a mobile": "Từ điện thoại di động"
  },
  "hi": {
   "Demo member": "डेमो सदस्य",
@@ -3173,6 +3193,10 @@ export const dictionary = {
   "Download my recording": "मेरी रिकॉर्डिंग डाउनलोड करें",
   "Each of you records on your own device and keeps your own copy. Nothing is uploaded.": "आप दोनों अपने-अपने डिवाइस पर रिकॉर्ड करती हैं और अपनी कॉपी रखती हैं। कुछ भी अपलोड नहीं होता।",
   "If the connection drops, we keep what’s already recorded.": "कनेक्शन टूटने पर भी जो रिकॉर्ड हो चुका है वह बचा रहता है।",
-  "Either of you can take back your agreement at any time; recording stops on both devices.": "कोई भी कभी भी अपनी सहमति वापस ले सकती है; तब दोनों डिवाइस पर रिकॉर्डिंग रुक जाती है।"
+  "Either of you can take back your agreement at any time; recording stops on both devices.": "कोई भी कभी भी अपनी सहमति वापस ले सकती है; तब दोनों डिवाइस पर रिकॉर्डिंग रुक जाती है।",
+  "Emergency": "आपातकाल",
+  "Police": "पुलिस",
+  "Ambulance": "एम्बुलेंस",
+  "From a mobile": "मोबाइल से"
  }
 }
