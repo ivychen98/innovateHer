@@ -85,7 +85,7 @@ function filters() {
     <small class="count" role="status">${t(`Showing ${results().length} demo partners`,`显示 ${results().length} 位演示伙伴`)}</small></div></section>`
 }
 function results() {
-  return members.filter(member => (!topicFilter || member.topics.includes(topicFilter)) &&
+  return members.filter(member => !unlisted('demo:' + member.id) && (!topicFilter || member.topics.includes(topicFilter)) &&
     (!regionFilter || regionFilter === 'unsure' || member.region === regionFilter) &&
     (!preferences.speech || member.speech.includes(preferences.speech)) &&
     (!preferences.time || member.time === preferences.time) &&
@@ -123,13 +123,13 @@ function memberInbox() {
       : `<p class="note">${t('No requests yet. Find someone in Discover and send a card exchange request.','还没有请求。去发现页找一位伙伴，发起交换卡片吧。')}</p>`}</section>`
 }
 function inbox() {
-  const items = members.filter(member => demoState.exchanges[member.id] && (actor === 'self' || actor === member.id))
+  const items = members.filter(member => !safety.blocked.includes('demo:' + member.id) && demoState.exchanges[member.id] && (actor === 'self' || actor === member.id))
   const gifts = giftInbox()
   return `${memberInbox()}<h1>${t('Demo inbox','演示收件箱')}</h1>${items.length || gifts ?
     items.map(member => inboxItem(member)).join('') + gifts : `<p>${t('No invitations yet.','暂无邀请。')}</p>`}`
 }
 function giftInbox() {
-  return members.filter(member => demoState.gifts[member.id] && (actor === 'self' || actor === member.id)).map(member =>
+  return members.filter(member => !safety.blocked.includes('demo:' + member.id) && demoState.gifts[member.id] && (actor === 'self' || actor === member.id)).map(member =>
     `<section class="panel"><h2>${t('Demo card gift','演示赠卡')} · ${esc(member.name)}</h2>
     ${actor === member.id ? `<details><summary>${t('View gift','查看赠卡')}</summary>${sharedCard(demoState.gifts[member.id])}</details>` :
     `<p>${t('Demo gift sent','演示赠卡已送出')}</p>`}</section>`).join('')
@@ -217,7 +217,93 @@ async function loadMembers() {
   membersLoading = false
   render()
 }
-const memberMatches = () => (realMembers || []).filter(member =>
+// UW-34: hide (this device only), block (mutual, silent) and report. Demo members are handled on this device.
+let safety = (() => { try { return JSON.parse(storage.getItem('uw-safety')) || {} } catch { return {} } })()
+safety = { hidden: safety.hidden || [], blocked: safety.blocked || [], names: safety.names || {} }
+const saveSafety = () => { try { storage.setItem('uw-safety', JSON.stringify(safety)) } catch {} }
+let myBlocks = null
+let blocksLoading = false
+let safetyPanel = null
+let safetyNotice = null
+let safetyError = ''
+const blockedMember = id => (myBlocks || []).some(item => item.id === id)
+const unlisted = key => safety.hidden.includes(key) || safety.blocked.includes(key) || (key.startsWith('member:') && blockedMember(key.slice(7)))
+async function loadBlocks() {
+  if (!account.signedIn || blocksLoading) return
+  blocksLoading = true
+  try { myBlocks = await account.myBlocks() } catch { myBlocks = myBlocks || [] }
+  blocksLoading = false
+  render()
+}
+const fill = (text, name) => text.replace('{}', esc(name))
+function safetyMenu(key, name) {
+  const real = key.startsWith('member:')
+  const needsAccount = real && !account.signedIn
+  const action = (kind, label) => needsAccount ? `<a class="button" href="#account/member/${key.slice(7)}" data-account-mode-link="signin">${label}</a>`
+    : `<button data-safety="${kind}" data-key="${key}" data-name="${esc(name)}">${label}</button>`
+  return `<details class="safety-menu"><summary aria-label="${fill(t('More options for {}','{} 的更多选项'), name)}">•••</summary><div class="menu">
+    <button data-safety="hide" data-key="${key}" data-name="${esc(name)}">${t('Hide from my list','从我的列表中隐藏')}</button>
+    ${action('block', fill(t('Block {}','屏蔽 {}'), name))}${action('report', t('Report…','举报…'))}
+    ${needsAccount ? `<small>${t('Sign in to block or report a member.','登录后才能屏蔽或举报成员。')}</small>` : ''}</div></details>`
+}
+const reasons = {
+  uncomfortable: ['Made me uncomfortable','让我感到不适'], fake: ['Fake or misleading card','虚假或误导的卡片'],
+  private: ['Asked for private details','索要私人信息'], other: ['Something else','其他原因'],
+}
+function safetyView(key) {
+  const panel = safetyPanel?.key === key ? safetyPanel : null
+  const notice = safetyNotice?.key === key ? safetyNotice : null
+  const demoNote = key.startsWith('demo:') ? `<p class="note">${t('Demo member: this is saved on this device only.','演示成员：仅保存在此设备上。')}</p>` : ''
+  if (panel?.step === 'block') return `<section class="panel safety-panel" role="region" aria-labelledby="safety-title">
+    <h2 id="safety-title" tabindex="-1">${fill(t('Block {}?','屏蔽 {}？'), panel.name)}</h2>
+    <p>${t('You won’t see each other in Discover or the inbox, and neither of you can send requests. She isn’t told.','你们将不会在发现页或收件箱里看到彼此，也无法互相发送请求。对方不会收到通知。')}</p>${demoNote}
+    ${safetyError ? `<p role="alert" class="error">${t('Couldn’t finish that. Try again.','操作没有完成，请重试。')}</p>` : ''}
+    <div class="actions"><button class="primary" data-safety-confirm="block" ${accountBusy ? 'disabled' : ''}>${t('Block','屏蔽')}</button><button data-safety-cancel>${t('Cancel','取消')}</button></div></section>`
+  if (panel?.step === 'report') return `<section class="panel safety-panel" role="region" aria-labelledby="safety-title">
+    <h2 id="safety-title" tabindex="-1">${fill(t('Report {}','举报 {}'), panel.name)}</h2>
+    ${safetyError ? `<p role="alert" class="error">${safetyError === 'reason' ? t('Choose a reason.','请选择一个原因。') : t('Couldn’t finish that. Try again.','操作没有完成，请重试。')}</p>` : ''}
+    <form id="report-form" novalidate><fieldset><legend>${t('What happened?','发生了什么？')}</legend>
+    ${Object.entries(reasons).map(([id, label]) => `<label class="check"><input type="radio" name="reason" value="${id}"> ${t(...label)}</label>`).join('')}</fieldset>
+    <label>${t('Anything else we should know? (optional)','还有什么想补充的吗？（选填）')}<textarea name="details" maxlength="500" rows="3"></textarea></label>
+    <label class="check"><input type="checkbox" name="block" checked> ${fill(t('Also block {}','同时屏蔽 {}'), panel.name)}</label>
+    <p class="note">${fill(t('{} won’t know who reported her.','{} 不会知道是谁举报了她。'), panel.name)}</p>${demoNote}
+    <div class="actions"><button class="primary" ${accountBusy ? 'disabled' : ''}>${t('Send report','提交举报')}</button><button type="button" data-safety-cancel>${t('Cancel','取消')}</button></div></form></section>`
+  if (notice?.kind === 'reported') return `<p role="status" class="panel note">${t('Thanks for telling us. Your report was saved for review.','谢谢你告诉我们，举报已保存待审核。')}</p>`
+  return ''
+}
+function safetyBanner() {
+  if (!safetyNotice || !['hidden', 'blocked'].includes(safetyNotice.kind)) return ''
+  return `<p role="status" class="panel note safety-notice">${safetyNotice.kind === 'hidden' ? fill(t('{} is hidden from your list.','已从你的列表中隐藏 {}。'), safetyNotice.name)
+    : fill(t('{} is blocked.','已屏蔽 {}。'), safetyNotice.name) + (safetyNotice.reported ? ' ' + t('Your report was saved for review.','举报已保存待审核。') : '')}
+    <button data-safety-undo="${safetyNotice.key}">${t('Undo','撤销')}</button></p>`
+}
+function safetyList() {
+  const local = [...safety.hidden.map(key => [key, 'hidden']), ...safety.blocked.map(key => [key, 'blocked'])]
+  const remote = (myBlocks || []).map(item => ['member:' + item.id, 'blocked', item.name])
+  const all = [...local, ...remote]
+  if (!all.length) return ''
+  const nameOf = (key, name) => name || safety.names[key] || members.find(member => 'demo:' + member.id === key)?.name || t('Member','成员')
+  return `<details class="panel safety-list"><summary>${fill(t('Hidden or blocked ({})','已隐藏或屏蔽（{}）'), String(all.length))}</summary>
+    ${all.map(([key, kind, name]) => `<div class="item"><div class="grow"><strong>${esc(nameOf(key, name))}</strong>
+    <small>${kind === 'hidden' ? t('Hidden from your list','已从列表中隐藏') : t('Blocked','已屏蔽')}</small></div>
+    <button data-safety-undo="${key}" data-kind="${kind}">${kind === 'hidden' ? t('Show again','重新显示') : t('Unblock','取消屏蔽')}</button></div>`).join('')}</details>`
+}
+async function safetyUndo(key, kind) {
+  if (kind === 'blocked' && key.startsWith('member:') && blockedMember(key.slice(7))) {
+    let failed = false
+    await accountJob(async () => {
+      try { await account.block(key.slice(7), false); myBlocks = myBlocks.filter(item => 'member:' + item.id !== key); realMembers = null; membersLoadedAt = 0 }
+      catch { failed = true }
+    })
+    if (failed) { safetyError = 'other'; render(); return }
+  }
+  if (kind === 'hidden') safety.hidden = safety.hidden.filter(item => item !== key)
+  else safety.blocked = safety.blocked.filter(item => item !== key)
+  saveSafety()
+  safetyNotice = null
+  render()
+}
+const memberMatches = () => (realMembers || []).filter(member => !unlisted('member:' + member.id) &&
   (!topicFilter || member.topics.includes(topicFilter)) &&
   (!regionFilter || regionFilter === 'unsure' || member.place.some(id => countryRegion[id] === regionFilter)) &&
   (!preferences.speech || member.speech.includes(preferences.speech)))
@@ -231,9 +317,17 @@ const realCard = (member, detail = false) => `
   ${member.bio ? `<blockquote><small>${t('Original', '原文')} · ${languages[member.lang] || esc(member.lang)}</small>
   <span lang="${esc(member.lang)}">${esc(member.bio)}</span></blockquote>` : ''}
   ${detail ? '' : `<div class="actions"><a class="button primary" href="#member/${member.id}">${t('View card', '查看卡片')}</a></div>`}</article>`
+function blockedView(key, name) {
+  return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p><h1>${fill(t('You blocked {}','你已屏蔽 {}'), name || t('this member','这位成员'))}</h1>
+    <p>${t('You won’t see each other until you unblock her.','取消屏蔽前，你们不会看到彼此。')}</p>
+    <button data-safety-undo="${key}" data-kind="blocked" ${accountBusy ? 'disabled' : ''}>${t('Unblock','取消屏蔽')}</button>`
+}
 function memberPage(id) {
+  if (blockedMember(id)) return blockedView('member:' + id, myBlocks.find(item => item.id === id)?.name)
   const listed = (realMembers || []).find(candidate => candidate.id === id)
   const flow = account.signedIn && !listed?.mine ? pairFlow(id, listed?.name || '') : null
+  if (flow?.state?.gone) return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>
+    <h1>${t('This card isn’t available','这张卡片目前不可见')}</h1><p>${t('The member may have hidden or changed her card.','对方可能隐藏或修改了卡片。')}</p>`
   const fromPair = flow?.state?.partner
   // A member who sent you a request is visible to you even when she isn't shown in Discover.
   const member = fromPair ? { id, mine: false, ...account.toCard(fromPair) } : listed
@@ -241,8 +335,9 @@ function memberPage(id) {
   if (!member) return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>
     <h1>${realMembers ? t('This card isn’t available','这张卡片目前不可见') : t('Loading…','加载中…')}</h1>
     ${realMembers ? `<p>${t('The member may have hidden or changed her card.','对方可能隐藏或修改了卡片。')}</p>` : ''}`
-  if (flow) return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>${realCard(member, true)}${flow.view()}`
-  return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>${realCard(member, true)}
+  const menu = member.mine ? '' : `<div class="card-head">${safetyMenu('member:' + id, member.name)}</div>${safetyView('member:' + id)}`
+  if (flow) return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>${menu}${realCard(member, true)}${flow.view()}`
+  return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>${menu}${realCard(member, true)}
     <section class="panel">${member.mine ? `<p>${t('This is how members see your card.','其他成员看到的就是这张卡片。')}</p>
       <a class="button" href="#card">${t('Edit my card','编辑我的卡片')}</a>`
       : `<h2>${t('Exchange cards','交换卡片')}</h2><p>${t('Sign in or create an account to exchange cards and co-create an episode.','登录或创建账户后，就可以交换卡片并一起共创播客。')}</p>
@@ -310,20 +405,21 @@ function discovery(id, step) {
       <h1>${t('Send a demo card to','送出演示卡片给')} ${esc(member.name)}</h1>
       ${sharedCard(confirmedCard)}<button class="primary" data-send-gift="${member.id}">${t('Confirm demo gift','确认演示赠卡')}</button>`
     }
+    if (member && safety.blocked.includes('demo:' + member.id)) return blockedView('demo:' + member.id, member.name)
     if (member && actor === 'self' && step === 'exchange' && confirmedCard) return confirmExchange(member)
     return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>` +
-      (member ? memberCard(member, true) + exchangePanel(member) : `<h1>${t('Card unavailable', '卡片暂不可用')}</h1>`)
+      (member ? `<div class="card-head">${safetyMenu('demo:' + member.id, member.name)}</div>` + safetyView('demo:' + member.id) + memberCard(member, true) + exchangePanel(member) : `<h1>${t('Card unavailable', '卡片暂不可用')}</h1>`)
   }
   const matches = results()
   return `<section class="hero"><h1>${t('Find someone to talk with.', '找一个可以聊聊的人。')}</h1>
     <p>${t('Meet women across regions and find a partner to co-create a podcast.', '认识来自不同地区的女性，找一位可以一起制作播客的伙伴。')}</p>
     <div class="actions"><a class="button primary" href="#live">${t('Try the two-account demo','体验双账号演示')}</a>
     <small>${t('Two real test accounts go from an exchange request to starting co-creation.','两个真实测试账号从交换请求走到开始共创。')}</small></div></section>
-    ${filters()}<h2 id="results-title" tabindex="-1">${t('Recommended for you', '为你推荐')}</h2>
+    ${safetyBanner()}${filters()}<h2 id="results-title" tabindex="-1">${t('Recommended for you', '为你推荐')}</h2>
     <p class="muted">${t('Members who chose to show their card come first. Demo members are labelled.', '选择展示卡片的成员排在前面，演示成员会有标注。')}</p>
     <div class="grid">${matches.length || memberMatches().length ? memberMatches().map(member => realCard(member)).join('') + matches.map(member => memberCard(member)).join('') :
       `<section class="panel"><h3>${t('No partners match yet', '暂时没有符合偏好的伙伴')}</h3>
-      <button data-clear>${t('Clear filters', '清除筛选')}</button></section>`}</div>`
+      <button data-clear>${t('Clear filters', '清除筛选')}</button></section>`}</div>${safetyList()}`
 }
 
 let card = blankCard(language)
@@ -444,7 +540,7 @@ function captureCard(form) {
 }
 
 function episodes() {
-  const entries = members.filter(member => demoState.episodes[member.id] && (actor === 'self' || actor === member.id))
+  const entries = members.filter(member => !safety.blocked.includes('demo:' + member.id) && demoState.episodes[member.id] && (actor === 'self' || actor === member.id))
   return `<h1>${t('Demo episodes','演示播客')}</h1>${entries.length ?
     entries.map(member => episodeCard(member, demoState.episodes[member.id])).join('') :
     `<p>${t('Episode invitations appear after a card exchange.','交换卡片后可发出播客邀请。')}</p>`}`
@@ -674,6 +770,7 @@ function render() {
   if (['card', 'account'].includes(route) && account.signedIn && !accountCard && !accountLoading) loadAccountCard()
   if (['discover', 'member'].includes(route) && !membersLoading && Date.now() - membersLoadedAt > 20000) loadMembers()
   if (route === 'inbox' && account.signedIn && myPairs === null && !pairsLoading) loadPairs()
+  if (['discover', 'member'].includes(route) && account.signedIn && myBlocks === null && !blocksLoading) loadBlocks()
   if (firstVisit || languageOpen) {
     const dialog = app.querySelector('dialog')
     dialog.addEventListener('cancel', event => {
@@ -693,6 +790,27 @@ function accountProblem(error) {
   if ([400, 401].includes(error.status)) return 'login'
   return 'other'
 }
+async function finishSafety(panel, { block, reason, details = '' }) {
+  const { key, name } = panel
+  const real = key.startsWith('member:')
+  let failed = false
+  if (real) {
+    await accountJob(async () => {
+      try {
+        if (reason) await account.report(key.slice(7), reason, details, block)
+        else await account.block(key.slice(7), true)
+        if (block) { myBlocks = [{ id: key.slice(7), name }, ...(myBlocks || []).filter(item => 'member:' + item.id !== key)]; pairFlows[key.slice(7)]?.stop(); delete pairFlows[key.slice(7)]; myPairs = null }
+      } catch { failed = true }
+    })
+  } else if (block && !safety.blocked.includes(key)) safety.blocked.push(key)
+  if (failed) { safetyError = 'other'; render(); return }
+  saveSafety()
+  safetyPanel = null
+  safetyError = ''
+  safetyNotice = block ? { kind: 'blocked', key, name, reported: Boolean(reason) } : { kind: 'reported', key, name }
+  if (block) location.hash = 'discover'
+  else { render(); app.querySelector('[role="status"]')?.focus() }
+}
 async function accountJob(job) {
   if (accountBusy) return
   accountBusy = true
@@ -700,6 +818,42 @@ async function accountJob(job) {
   try { await job() } finally { accountBusy = false; render() }
 }
 app.addEventListener('click', event => {
+  const safetyButton = event.target.closest('[data-safety]')
+  if (safetyButton) {
+    const { key, name } = safetyButton.dataset
+    safety.names[key] = name
+    safetyError = ''
+    if (safetyButton.dataset.safety === 'hide') {
+      if (!safety.hidden.includes(key)) safety.hidden.push(key)
+      saveSafety()
+      safetyNotice = { kind: 'hidden', key, name }
+      safetyPanel = null
+      location.hash = 'discover'
+      return
+    }
+    safetyPanel = { key, name, step: safetyButton.dataset.safety }
+    render()
+    app.querySelector('#safety-title')?.focus()
+    return
+  }
+  if (event.target.closest('[data-safety-cancel]')) {
+    const key = safetyPanel?.key
+    safetyPanel = null
+    safetyError = ''
+    render()
+    app.querySelector(`[data-key="${key}"]`)?.closest('details')?.querySelector('summary')?.focus()
+    return
+  }
+  if (event.target.closest('[data-safety-confirm]') && safetyPanel) {
+    finishSafety(safetyPanel, { block: true })
+    return
+  }
+  const undo = event.target.closest('[data-safety-undo]')
+  if (undo) {
+    const key = undo.dataset.safetyUndo
+    safetyUndo(key, undo.dataset.kind || safetyNotice?.kind || 'blocked')
+    return
+  }
   const back = event.target.closest('[data-return-to]')
   if (back) try { sessionStorage.setItem('uw-return', back.dataset.returnTo) } catch {}
   const mode = event.target.closest('[data-account-mode]') || event.target.closest('[data-account-mode-link]')
@@ -715,6 +869,7 @@ app.addEventListener('click', event => {
       accountNotice = ''
       for (const id of Object.keys(pairFlows)) { pairFlows[id].stop(); delete pairFlows[id] }
       myPairs = null
+      myBlocks = null
       card = blankCard(language)
       confirmedCard = undefined
       try { localStorage.removeItem('uw-card'); localStorage.removeItem('uw-confirmed-card') } catch {}
@@ -840,6 +995,14 @@ app.addEventListener('click', event => {
   }
 })
 app.addEventListener('submit', event => {
+  if (event.target.id === 'report-form' && safetyPanel) {
+    event.preventDefault()
+    const values = new FormData(event.target)
+    const reason = values.get('reason')
+    if (!reasons[reason]) { safetyError = 'reason'; render(); app.querySelector('[role="alert"]')?.focus(); return }
+    finishSafety(safetyPanel, { reason, details: String(values.get('details') || '').slice(0, 500), block: values.get('block') === 'on' })
+    return
+  }
   const episodeForm = event.target.dataset.episodeForm
   if (episodeForm) {
     event.preventDefault()

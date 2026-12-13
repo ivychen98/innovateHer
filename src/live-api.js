@@ -144,6 +144,16 @@ export function liveClient() {
     async myPairs() {
       return (await rpc('uw_my_pairs', {})) || []
     },
+    // UW-34: blocking is mutual and silent; reports can be written but never read back.
+    async block(partner, on = true) {
+      return rpc('uw_block', { partner, block: on })
+    },
+    async report(partner, reason, details = '', alsoBlock = false) {
+      return rpc('uw_report', { partner, reason, details, also_block: alsoBlock })
+    },
+    async myBlocks() {
+      return ((await rpc('uw_my_blocks', {})) || []).map(row => ({ id: row.partner, name: row.nickname }))
+    },
     // Discover works for visitors too.
     async discover() {
       const rows = session ? await rpc('uw_discover', {}) : await request('/rest/v1/rpc/uw_discover', {})

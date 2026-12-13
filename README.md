@@ -41,7 +41,7 @@ Drafts and activity are stored in the current browser. Reset the walkthrough fro
 
 ### Set up a fresh Supabase project
 
-1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**), then [202612130003_episode_outline_booking.sql](supabase/migrations/202612130003_episode_outline_booking.sql) (outlines and booking, UW-30 and UW-31), then [202612130004_member_cards.sql](supabase/migrations/202612130004_member_cards.sql) (accounts' cards and Discover, UW-23 and UW-24), then [202612130005_member_pairs.sql](supabase/migrations/202612130005_member_pairs.sql) (exchange to booking between any two members). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
+1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**), then [202612130003_episode_outline_booking.sql](supabase/migrations/202612130003_episode_outline_booking.sql) (outlines and booking, UW-30 and UW-31), then [202612130004_member_cards.sql](supabase/migrations/202612130004_member_cards.sql) (accounts' cards and Discover, UW-23 and UW-24), then [202612130005_member_pairs.sql](supabase/migrations/202612130005_member_pairs.sql) (exchange to booking between any two members), then [202612130006_block_report.sql](supabase/migrations/202612130006_block_report.sql) (block and report, UW-34). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
 2. In **Authentication → Users**, create and auto-confirm `unburwomen-a@example.com` and `unburwomen-b@example.com`. Set a separate password for each test account. The existing Unburwomen project already has both test accounts.
 
 ### Accounts and member cards (UW-21, UW-23, UW-24)
@@ -53,6 +53,14 @@ Drafts and activity are stored in the current browser. Reset the walkthrough fro
 - **Inbox** in the header lists every member you have a request, invitation or episode with, and marks the ones that need your reply. Pages update every few seconds.
 - A member who sent you a request can be opened by you even if she is not shown in Discover. Availability appears only after the exchange is accepted.
 - Judges can try it by creating an account, confirming a card and opening Ivy's card in Discover.
+
+### Hide, block and report (UW-34)
+
+Every card other than your own has a **•••** menu:
+
+- **Hide from my list** removes the card from Discover on this device only. Undo it from **Hidden or blocked** at the bottom of Discover.
+- **Block** works both ways: neither member sees the other in Discover, the inbox or on a member page, and neither can send requests or change their shared episode. The blocked member is not told; to her the card is simply unavailable. Blocking needs an account; demo members are blocked on this device only.
+- **Report…** asks for a reason (made me uncomfortable, fake or misleading card, asked for private details, something else) and optional details, and can block at the same time. Reports are stored in `uw_reports` for review in the Supabase dashboard. Members can write reports but never read them, so the reported member cannot learn who reported her. One report per member per day is kept.
 
 ### Run the demo
 

@@ -97,8 +97,15 @@ accounts, cards = {}, {}
 pairs = {}
 
 
+blocks, reports = set(), []
+
+
 def fresh_accounts():
-    accounts.clear(); cards.clear(); pairs.clear()
+    accounts.clear(); cards.clear(); pairs.clear(); blocks.clear(); reports.clear()
+
+
+def blocked(a, b):
+    return (a, b) in blocks or (b, a) in blocks
 
 
 def partner_card(partner, exchange):
@@ -214,6 +221,22 @@ def fake_supabase(route):
             return route.fulfill(status=400, json={"code": "P0001", "message": "Fill in the required fields first."})
         row["published"] = publish(row)
         return route.fulfill(status=200, json={"published": True})
+    if "/rpc/uw_block" in req.url:
+        if not who: return route.fulfill(status=401, json={"message": "JWT required"})
+        (blocks.add if body.get("block", True) else blocks.discard)((who, body.get("partner")))
+        return route.fulfill(status=200, json=body.get("block", True))
+    if "/rpc/uw_report" in req.url:
+        if not who: return route.fulfill(status=401, json={"message": "JWT required"})
+        if body.get("reason") not in ("uncomfortable", "fake", "private", "other"):
+            return route.fulfill(status=400, json={"code": "P0001", "message": "Choose a reason."})
+        reports.append((who, body.get("partner"), body.get("reason"), body.get("details")))
+        if body.get("also_block"): blocks.add((who, body.get("partner")))
+        return route.fulfill(status=200, json=True)
+    if "/rpc/uw_my_blocks" in req.url:
+        return route.fulfill(status=200, json=[{"partner": b, "nickname": (cards.get(b, {}).get("published") or {}).get("nickname", "")}
+                                              for a, b in blocks if a == who])
+    if ("/rpc/uw_pair_action" in req.url or "/rpc/uw_pair_episode" in req.url) and who and blocked(who, body.get("partner")):
+        return route.fulfill(status=400, json={"code": "P0002", "message": "This card isn't available."})
     if "/rpc/uw_pair_action" in req.url:
         if not who: return route.fulfill(status=401, json={"message": "JWT required"})
         status, data = pair_action(who, body.get("partner"), body.get("action"), body.get("proposed_topic"), body.get("expected_topic"))
@@ -225,7 +248,7 @@ def fake_supabase(route):
     if "/rpc/uw_my_pairs" in req.url:
         out = []
         for key, p in pairs.items():
-            if who in key and p["exchange"] != "none":
+            if who in key and p["exchange"] != "none" and not blocked(*key):
                 other = next(iter(key - {who}))
                 waiting = (p["exchange"] == "pending" and p["ex_by"] != who) or (p["invite"] == "pending" and p["in_by"] != who) \
                     or (p["invite"] == "accepted" and not p["confirmed"] and p["topic"] and p["by"] != who)
@@ -235,7 +258,7 @@ def fake_supabase(route):
         return route.fulfill(status=200, json=out)
     if "/rpc/uw_discover" in req.url:
         return route.fulfill(status=200, json=[{"id": uid, "card": row["published"], "mine": uid == who}
-                                              for uid, row in cards.items() if row["show_in_discover"] and row["published"]])
+                                              for uid, row in cards.items() if row["show_in_discover"] and row["published"] and not (who and blocked(who, uid))])
     if req.url.endswith("/auth/v1/logout?scope=local"):
         return route.fulfill(status=204, body="")
     if "/rpc/uw_episode_action" in req.url:
@@ -499,6 +522,31 @@ def run_pairs(lang, viewport, mobile):
         judge.locator("#live-booking button").click()
         btn(ivy, "Accept time", "接受时段").click(timeout=8000)
         expect(judge.get_by_text(T("Time confirmed by both", "双方已确认时间"))).to_be_visible(timeout=8000)
+        # UW-34: Ivy reports and blocks Judge; Judge only sees that the card is unavailable
+        judge_id = accounts["judge@example.com"]["id"]
+        ivy.get_by_label(T("More options for Judge", "Judge 的更多选项")).click()
+        btn(ivy, "Report…", "举报…").click()
+        ivy.get_by_label(T("Made me uncomfortable", "让我感到不适")).check()
+        ivy.locator("#report-form textarea").fill("Pushed for my address")
+        btn(ivy, "Send report", "提交举报").click()
+        expect(ivy).to_have_url(re.compile(r"#discover$"), timeout=8000)
+        expect(ivy.get_by_text(T("Judge is blocked.", "已屏蔽 Judge。"))).to_be_visible(timeout=8000)
+        assert reports == [("ivy", judge_id, "uncomfortable", "Pushed for my address")], reports
+        assert ("ivy", judge_id) in blocks
+        judge.goto(URL + "#discover"); judge.reload()
+        expect(judge.locator('a[href="#member/ivy"]')).to_have_count(0, timeout=8000)
+        judge.goto(URL + "#member/ivy")
+        expect(judge.get_by_role("heading", name=T("This card isn’t available", "这张卡片目前不可见"))).to_be_visible(timeout=8000)
+        assert "block" not in judge.inner_text("main").lower() and "屏蔽" not in judge.inner_text("main"), "Judge was told she is blocked"
+        judge.goto(URL + "#inbox")
+        expect(judge.locator(".inbox-link")).to_have_count(0, timeout=8000)
+        # Ivy changes her mind and unblocks from the list on Discover
+        ivy.locator(".safety-list summary").click()
+        btn(ivy, "Unblock", "取消屏蔽").click()
+        expect(ivy.locator(".safety-list")).to_have_count(0, timeout=8000)
+        assert not blocks
+        judge.goto(URL + "#discover"); judge.reload(); judge.goto(URL + "#inbox")
+        expect(judge.locator(".inbox-link", has_text="Ivy")).to_be_visible(timeout=8000)
         if mobile:
             assert judge.evaluate("document.documentElement.scrollWidth") <= viewport["width"]
         assert not errs and not errs2, errs + errs2

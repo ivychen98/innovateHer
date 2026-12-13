@@ -241,3 +241,21 @@ input[readonly]{opacity:.8}
 .resource .facts dd{margin:0}
 .resource .verified{font-size:.82rem;color:#2e6b4f;margin:6px 0 0}
 .resource .actions{flex-wrap:wrap}
+.card-head{display:flex;justify-content:flex-end;margin-bottom:-6px;position:relative;z-index:2}
+.safety-menu{position:relative}
+.safety-menu summary{list-style:none;cursor:pointer;padding:8px 16px;border-radius:999px;background:var(--paper,#fff8f3);box-shadow:var(--soft-shadow);font-weight:700;letter-spacing:2px}
+.safety-menu summary::-webkit-details-marker{display:none}
+.safety-menu .menu{position:absolute;right:0;top:calc(100% + 6px);display:flex;flex-direction:column;gap:6px;min-width:230px;padding:12px;border-radius:22px;background:var(--clay);box-shadow:var(--clay-shadow)}
+.safety-menu .menu button,.safety-menu .menu .button{text-align:left}
+.safety-menu .menu small{color:var(--muted)}
+.safety-panel fieldset{border:0;padding:0;margin:0 0 10px;display:flex;flex-direction:column;gap:6px}
+.safety-panel legend{font-weight:700;margin-bottom:6px}
+label.check{display:flex;flex-direction:row;align-items:center;gap:8px;font-weight:500}
+.safety-notice{display:flex;flex-wrap:wrap;gap:10px;align-items:center;color:var(--ink)}
+.safety-list{margin-top:18px}
+.safety-list summary{cursor:pointer;font-weight:600}
+.safety-list .item{display:flex;align-items:center;gap:10px;margin-top:10px}
+.safety-list .grow{flex:1;display:flex;flex-direction:column}
+.safety-menu{background:none!important;box-shadow:none!important;padding:0!important;border:0!important}
+label.check input[type=radio],label.check input[type=checkbox]{width:20px;height:20px;flex:none;margin:0;padding:0;box-shadow:none;accent-color:#7a5bd0}
+.safety-panel fieldset{background:none;box-shadow:none;padding:0}

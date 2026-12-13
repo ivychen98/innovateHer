@@ -300,6 +300,8 @@ export function liveDemo(root, { t, escape, render, api = liveClient(), pair = n
       if (notice === 'stale' && job.reset) notice = 'noreset'
       if (notice === 'session' && !api.signedIn) state = undefined
       if (notice === 'stale') { try { state = await load() } catch {} }
+      // UW-34: blocked (either way) or hidden: the member page shows the card as unavailable.
+      if (notice === 'gone' && pair) { state = { gone: true }; notice = '' }
     } finally {
       busy = false
       if (onLive()) redraw()
@@ -314,7 +316,9 @@ export function liveDemo(root, { t, escape, render, api = liveClient(), pair = n
       state = latest
       if (notice === 'network') notice = ''
       if (onLive()) redraw()
-    } catch {}
+    } catch (error) {
+      if (pair && problem(error) === 'gone' && !state?.gone) { state = { gone: true }; if (onLive()) redraw() }
+    }
   }
   if (browser) {
     timer = setInterval(poll, 4000)
