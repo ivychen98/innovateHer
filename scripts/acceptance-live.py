@@ -90,15 +90,67 @@ def action(who, act, proposed, expected):
                  "myProposal": f["by"] == who, "confirmed": f["confirmed"], "started": f["started"]}
 
 
+# Registered members (UW-21) and their cards (UW-23/24), as migration 202612130004 stores them.
+accounts, cards = {}, {}
+
+
+def fresh_accounts():
+    accounts.clear(); cards.clear()
+
+
+def publish(row):
+    return {k: row[k] for k in ("nickname", "places", "place_other", "languages", "language_other", "topics", "topic_other", "bio", "bio_lang")}
+
+
 def fake_supabase(route):
     req = route.request
-    body = json.loads(req.post_data or "{}")
+    body = json.loads(req.post_data or "null") or {}
+    who = (req.headers.get("authorization") or "").replace("Bearer tok-", "")
     if "grant_type=password" in req.url:
         email = body.get("email")
         if email in USERS and body.get("password") == PASSWORD:
             return route.fulfill(status=200, json={"access_token": "tok-" + USERS[email], "refresh_token": "r",
-                                                   "expires_in": 3600, "user": {"email": email}})
+                                                   "expires_in": 3600, "user": {"email": email, "id": USERS[email]}})
+        if email in accounts and accounts[email]["password"] == body.get("password"):
+            uid = accounts[email]["id"]
+            return route.fulfill(status=200, json={"access_token": "tok-" + uid, "refresh_token": "r", "expires_in": 3600, "user": {"email": email, "id": uid}})
         return route.fulfill(status=400, json={"error_code": "invalid_credentials", "msg": "Invalid login credentials"})
+    if req.url.endswith("/auth/v1/signup"):
+        email, password = body.get("email"), body.get("password") or ""
+        if email in accounts or email in USERS:
+            return route.fulfill(status=422, json={"error_code": "user_already_exists", "msg": "User already registered"})
+        if len(password) < 6:
+            return route.fulfill(status=422, json={"error_code": "weak_password", "msg": "Password should be at least 6 characters"})
+        uid = "u%d" % (len(accounts) + 1)
+        accounts[email] = {"password": password, "id": uid}
+        return route.fulfill(status=200, json={"access_token": "tok-" + uid, "refresh_token": "r", "expires_in": 3600, "user": {"email": email, "id": uid}})
+    if "/rest/v1/uw_cards" in req.url:
+        if not who:
+            return route.fulfill(status=401, json={"message": "JWT required"})
+        if req.method == "GET":
+            row = cards.get(who)
+            return route.fulfill(status=200, json=[row] if row else [])
+        if req.method == "POST":
+            if body.get("owner") != who:
+                return route.fulfill(status=403, json={"code": "42501", "message": "new row violates row-level security policy"})
+            row = cards.setdefault(who, {"published": None, "show_in_discover": False})
+            row.update({k: v for k, v in body.items() if k != "owner"}, owner=who, updated_at="now")
+            return route.fulfill(status=201, body="")
+        if req.method == "PATCH":
+            row = cards.get(who)
+            if body.get("show_in_discover") and not (row and row["published"]):
+                return route.fulfill(status=400, json={"code": "23514", "message": "check constraint"})
+            if row: row.update(body)
+            return route.fulfill(status=204, body="")
+    if "/rpc/uw_confirm_card" in req.url:
+        row = cards.get(who)
+        if not row or not (row["nickname"].strip() and row["places"] and row["languages"] and row["gender"]):
+            return route.fulfill(status=400, json={"code": "P0001", "message": "Fill in the required fields first."})
+        row["published"] = publish(row)
+        return route.fulfill(status=200, json={"published": True})
+    if "/rpc/uw_discover" in req.url:
+        return route.fulfill(status=200, json=[{"id": uid, "card": row["published"], "mine": uid == who}
+                                              for uid, row in cards.items() if row["show_in_discover"] and row["published"]])
     if req.url.endswith("/auth/v1/logout?scope=local"):
         return route.fulfill(status=204, body="")
     if "/rpc/uw_episode_action" in req.url:
@@ -221,6 +273,83 @@ def run(lang, viewport, mobile):
     print(f"PASS live {lang} {viewport['width']}x{viewport['height']}")
 
 
+def run_accounts(lang, viewport, mobile):
+    """UW-21, UW-23, UW-24, UW-32a: register, keep the card in the account, show and hide it in Discover."""
+    fresh_accounts()
+    T = (lambda en, zh: zh) if lang == "zh" else (lambda en, zh: en)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("CHROME") or None)
+        ivy, errs = session(browser, lang, viewport, mobile)
+        visitor, _ = session(browser, lang, viewport, mobile)
+        btn = lambda page, en, zh: page.get_by_role("button", name=T(en, zh), exact=True)
+        visitor.goto(URL + "#discover")
+        expect(visitor.locator(".partner .badge").filter(has_text=re.compile(r"^\s*(Member|成员)\s*$"))).to_have_count(0)
+        # A visitor starts a card, then creates an account from the card page and comes back to it
+        ivy.goto(URL + "#card")
+        ivy.locator('#my-card input[name="name"]').fill("Ivy")
+        ivy.locator('.account-bar a', has_text=T("Create account", "创建账户")).click()
+        ivy.locator('#account-form input[name="email"]').fill("ivy@example.com")
+        ivy.locator('#account-form input[name="password"]').fill("short")
+        ivy.locator("#account-form button").click()
+        expect(ivy.get_by_role("alert")).to_contain_text(T("at least 8", "至少需要 8"))
+        ivy.locator('#account-form input[name="password"]').fill("a-long-password")
+        ivy.locator("#account-form button").click()
+        expect(ivy.locator(".account-bar")).to_contain_text("ivy@example.com", timeout=8000)
+        expect(ivy.locator('#my-card input[name="name"]')).to_have_value("Ivy")
+        expect(ivy.locator('#my-card input[name="email"]')).to_have_value("ivy@example.com")
+        for name, value in (("place", "au"), ("place", "cn"), ("speech", "en"), ("speech", "zh"), ("topics", "work")):
+            ivy.locator(f'#my-card input[name="{name}"][value="{value}"]').locator("xpath=..").click()
+        ivy.locator('#my-card select[name="gender"]').select_option("woman")
+        ivy.locator('#my-card textarea[name="bio"]').fill("New to work, learning to say no.")
+        ivy.locator('#my-card input[name="availability"]').fill("Weekends")
+        btn(ivy, "Save draft", "保存草稿").click()
+        expect(ivy.get_by_text(T("Draft saved to your account.", "草稿已保存到你的账户。"))).to_be_visible(timeout=8000)
+        ivy.locator("#my-card button.primary").click()
+        btn(ivy, "Confirm my card", "确认卡片").click()
+        btn(ivy, "Show my card in Discover", "在发现页展示我的卡片").click(timeout=8000)
+        expect(ivy.get_by_text(T("Your card is now shown in Discover.", "你的卡片已展示在发现页。"))).to_be_visible(timeout=8000)
+        # A visitor finds Ivy; gender and availability are not shown
+        visitor.reload()
+        expect(visitor.get_by_role("heading", name="Ivy", exact=True)).to_be_visible(timeout=8000)
+        visitor.locator('a[href^="#member/"]').first.click()
+        expect(visitor).to_have_url(re.compile(r"#member/"))
+        expect(visitor.get_by_role("heading", name="Ivy", level=1)).to_be_visible()
+        text = visitor.inner_text("main")
+        assert "Weekends" not in text and T("Woman", "女性") not in text, "private fields leaked"
+        # UW-32a: hiding removes the card at once
+        btn(ivy, "Hide from Discover", "从发现页隐藏").click()
+        expect(ivy.get_by_text(T("Your card is hidden from Discover.", "你的卡片已从发现页隐藏。"))).to_be_visible(timeout=8000)
+        visitor.reload()
+        expect(visitor.get_by_role("heading", name=T("This card isn’t available", "这张卡片目前不可见"))).to_be_visible(timeout=8000)
+        # UW-23: the card is in the account, so another device gets it after signing in
+        other, _ = session(browser, lang, viewport, mobile)
+        other.goto(URL + "#account")
+        other.locator('#account-form input[name="email"]').fill("ivy@example.com")
+        other.locator('#account-form input[name="password"]').fill("a-long-password")
+        other.locator("#account-form button").click()
+        expect(other.locator('#my-card input[name="name"]')).to_have_value("Ivy", timeout=8000)
+        expect(other.locator('#my-card input[name="availability"]')).to_have_value("Weekends")
+        # Signing out clears the card from this device
+        other.goto(URL + "#account")
+        btn(other, "Sign out", "退出登录").click()
+        other.goto(URL + "#card")
+        expect(other.locator('#my-card input[name="name"]')).to_have_value("")
+        # Registering the same email again is refused with a clear message
+        other.goto(URL + "#account")
+        btn(other, "Create account", "创建账户").first.click()
+        other.locator('#account-form input[name="email"]').fill("ivy@example.com")
+        other.locator('#account-form input[name="password"]').fill("another-password")
+        other.locator("#account-form button").click()
+        expect(other.get_by_role("alert")).to_contain_text(T("already exists", "已注册"), timeout=8000)
+        if mobile:
+            assert ivy.evaluate("document.documentElement.scrollWidth") <= viewport["width"]
+        assert not errs, errs
+        browser.close()
+    print(f"PASS accounts {lang} {viewport['width']}x{viewport['height']}")
+
+
 for lang in ("en", "zh"):
     run(lang, {"width": 1280, "height": 900}, False)
     run(lang, {"width": 390, "height": 844}, True)
+    run_accounts(lang, {"width": 1280, "height": 900}, False)
+    run_accounts(lang, {"width": 390, "height": 844}, True)

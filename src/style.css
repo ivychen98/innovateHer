@@ -220,3 +220,11 @@ footer .slogan{font-family:var(--serif);font-size:1.1rem;font-weight:600;color:v
 #live-booking{margin-top:12px}
 .beads{grid-template-columns:repeat(8,1fr)}
 @media(max-width:640px){.beads{grid-template-columns:repeat(4,1fr)}.beads li:nth-child(4)::before{display:block}.beads li:nth-child(5)::before{display:none}}
+.head-actions{gap:8px}
+.head-actions .button{min-height:40px;padding:0 14px}
+.account-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.account-bar>small{flex-basis:100%;margin:0}
+.account-bar p{margin:0;flex-basis:100%}
+.account-panel{max-width:520px}
+.account-panel .seg{margin-bottom:12px;display:inline-flex}
+input[readonly]{opacity:.8}

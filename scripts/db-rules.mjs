@@ -10,18 +10,19 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 create role anon; create role authenticated;
 grant usage on schema public, auth to anon, authenticated;
 grant select on auth.users to authenticated;
-insert into auth.users (email, email_confirmed_at) values ('unburwomen-a@example.com', now()), ('unburwomen-b@example.com', now()), ('someone@example.com', now());
+insert into auth.users (email, email_confirmed_at) values ('unburwomen-a@example.com', now()), ('unburwomen-b@example.com', now()), ('someone@example.com', now()), ('ivy@example.com', now()), ('mia@example.com', now());
 `)
 const m = 'supabase/migrations/'
-for (const f of ['202612130001_exchange_and_cocreation.sql','202612130002_demo_reset.sql','202612130003_episode_outline_booking.sql'])
+for (const f of ['202612130001_exchange_and_cocreation.sql','202612130002_demo_reset.sql','202612130003_episode_outline_booking.sql','202612130004_member_cards.sql'])
   await db.exec(readFileSync(new URL('../' + m + f, import.meta.url), 'utf8'))
-const ids = Object.fromEntries((await db.query(`select email, id from auth.users`)).rows.map(r => [r.email.startsWith('someone') ? 'X' : r.email.split('-')[1][0].toUpperCase(), r.id]))
-async function as(who, sql, params = []) {
+const ids = Object.fromEntries((await db.query(`select email, id from auth.users`)).rows.map(r => [r.email.startsWith('unburwomen-') ? r.email.split('-')[1][0].toUpperCase() : r.email.startsWith('someone') ? 'X' : r.email.split('@')[0], r.id]))
+async function rows(who, sql, params = []) {
   await db.exec(`reset role`)
-  await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [ids[who]])
-  await db.exec(`set role authenticated`)
-  try { return (await db.query(sql, params)).rows[0] } catch (e) { return { error: e.message } } finally { await db.exec('reset role') }
+  await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [who ? ids[who] : ''])
+  await db.exec(`set role ${who ? 'authenticated' : 'anon'}`)
+  try { return (await db.query(sql, params)).rows } catch (e) { return { error: e.message } } finally { await db.exec('reset role') }
 }
+const as = async (who, sql, params) => { const r = await rows(who, sql, params); return r.error ? r : r[0] }
 const flow = (who, a, topic=null, exp=null) => as(who, `select public.uw_hackathon_action($1,$2,$3) r`, [a, topic, exp]).then(r => r.r ?? r)
 const ep = (who, a, o = {}) => as(who, `select public.uw_episode_action($1,$2,$3,$4,$5,$6) r`, [a, o.body ?? null, o.at ?? null, o.lang ?? null, o.zone ?? null, o.v ?? null]).then(r => r.r ?? r)
 const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1 } else console.log('ok', m) }
@@ -55,3 +56,30 @@ b = await ep('B','cancel-time'); ok(b.booking.status === 'cancelled' && b.bookin
 a = await ep('A','read'); ok(a.booking.status === 'cancelled', 'A sees cancellation (31b)')
 ok((await ep('A','accept-time',{v:3})).error, 'cancelled time cannot be accepted')
 await flow('A','reset'); a = await ep('A','reset'); a = await ep('A','read'); ok(a.started === false, 'reset clears episode')
+
+// UW-21/23/24/32a: member cards
+const disc = who => rows(who, `select * from public.uw_discover()`)
+
+ok(!(await rows('ivy', `insert into public.uw_cards (nickname) values ('Ivy')`)).error, 'Ivy saves a draft')
+ok((await rows('ivy', `insert into public.uw_cards (owner, nickname) values ($1, 'Fake')`, [ids.mia])).error, 'cannot create a card for someone else')
+ok((await rows('ivy', `update public.uw_cards set published = '{}'::jsonb`)).error, 'cannot write the published snapshot directly')
+ok((await rows('mia', `select * from public.uw_cards`)).length === 0, 'Mia cannot read Ivy’s draft')
+ok((await rows(null, `select * from public.uw_cards`)).error, 'visitors cannot read cards table')
+ok((await rows('ivy', `select public.uw_confirm_card()`)).error?.includes('required'), 'confirm refused until required fields are filled')
+ok((await rows('ivy', `update public.uw_cards set show_in_discover = true`)).error, 'cannot show before confirming')
+await rows('ivy', `update public.uw_cards set places = '{au,cn}', languages = '{en,zh}', gender = 'woman', topics = '{work}', bio = 'Hi', availability = 'Weekends'`)
+ok(!(await rows('ivy', `select public.uw_confirm_card()`)).error, 'Ivy confirms')
+ok((await disc(null)).length === 0, 'confirmed but not shown: not in Discover')
+await rows('ivy', `update public.uw_cards set show_in_discover = true`)
+let d = await disc(null)
+ok(d.length === 1 && d[0].card.nickname === 'Ivy' && !d[0].mine, 'visitor sees Ivy in Discover')
+ok(!JSON.stringify(d).includes('Weekends') && !JSON.stringify(d).includes('woman'), 'Discover hides availability and gender')
+ok((await disc('ivy'))[0].mine === true, 'Ivy sees her own card marked as hers')
+await rows('ivy', `update public.uw_cards set nickname = 'Ivy draft edit'`)
+ok((await disc('mia'))[0].card.nickname === 'Ivy', 'draft edits are not public until confirmed again')
+await rows('ivy', `select public.uw_confirm_card()`)
+ok((await disc('mia'))[0].card.nickname === 'Ivy draft edit', 'reconfirm publishes the edit')
+await rows('ivy', `update public.uw_cards set show_in_discover = false`)
+ok((await disc('mia')).length === 0, 'hiding removes the card from Discover at once (UW-32a)')
+ok((await rows('mia', `update public.uw_cards set show_in_discover = true where owner = $1 returning owner`, [ids.ivy])).length === 0, 'Mia cannot change Ivy’s card')
+ok(!(await rows('ivy', `delete from public.uw_cards`)).error && (await rows('ivy', `select * from public.uw_cards`)).length === 0, 'Ivy can delete her card')

@@ -41,8 +41,15 @@ Drafts and activity are stored in the current browser. Reset the walkthrough fro
 
 ### Set up a fresh Supabase project
 
-1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**), then [202612130003_episode_outline_booking.sql](supabase/migrations/202612130003_episode_outline_booking.sql) (outlines and booking, UW-30 and UW-31). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
+1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**), then [202612130003_episode_outline_booking.sql](supabase/migrations/202612130003_episode_outline_booking.sql) (outlines and booking, UW-30 and UW-31), then [202612130004_member_cards.sql](supabase/migrations/202612130004_member_cards.sql) (accounts' cards and Discover, UW-23 and UW-24). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
 2. In **Authentication → Users**, create and auto-confirm `unburwomen-a@example.com` and `unburwomen-b@example.com`. Set a separate password for each test account. The existing Unburwomen project already has both test accounts.
+
+### Accounts and member cards (UW-21, UW-23, UW-24)
+
+- In **Authentication → Sign In / Providers → Email**, turn **Confirm email** off so a new account can sign in straight away (the hackathon build sends no email). If it stays on, the site asks people to confirm their email before signing in.
+- Anyone can select **Sign in → Create account** in the header. The card form then saves to the account (any device). **Confirm my card** publishes the card's public fields; **Show my card in Discover** makes it visible to everyone, including visitors; **Hide from Discover** removes it at once.
+- Field visibility follows [the confirmed UW-22 rules](docs/m2-decisions.md): Discover shows nickname, places, languages, topics and introduction. Gender, account email and availability are never shown there. Draft edits stay private until the card is confirmed again.
+- Exchanging cards between any two registered members is the next step; the exchange-to-booking flow currently runs between the two test accounts below.
 
 ### Run the demo
 

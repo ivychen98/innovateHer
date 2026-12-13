@@ -1,4 +1,5 @@
 import { liveDemo } from './live.js'
+import { liveClient } from './live-api.js'
 import { freshDemo, loadDemo, sendExchange, replyExchange, inviteEpisode, episodeAction, readyToRecord } from './demo.js'
 import { blankCard, validateCard } from './card.js'
 import { members, topics, regions, languages, languageNames } from './data.js'
@@ -162,6 +163,118 @@ function confirmExchange(member) {
     <h1>${t('Exchange cards with','与这位伙伴交换卡片')} ${esc(member.name)}</h1>
     ${sharedCard(confirmedCard)}<button class="primary" data-send-exchange="${member.id}">${t('Send demo invitation','发出演示邀请')}</button>`
 }
+// UW-21/23/24: real accounts, cards saved to the account, and members who chose to be shown in Discover.
+const account = liveClient()
+let accountCard = null
+let accountLoading = false
+let accountNotice = ''
+let accountMode = 'signin'
+let accountError = ''
+let accountBusy = false
+let accountEmail = ''
+let realMembers = null
+let membersLoadedAt = 0
+let membersLoading = false
+const countryRegion = { au: 'oceania', nz: 'oceania', us: 'americas', ca: 'americas', mx: 'americas', br: 'americas',
+  cn: 'asia', in: 'asia', jp: 'asia', kr: 'asia', id: 'asia', sg: 'asia', th: 'asia', vn: 'asia',
+  za: 'africa', ke: 'africa', ng: 'africa', gb: 'europe', fr: 'europe', de: 'europe', es: 'europe' }
+async function loadAccountCard() {
+  if (!account.signedIn || accountLoading) return
+  accountLoading = true
+  try {
+    const mine = await account.myCard()
+    if (mine) card = { ...card, ...mine.card }
+    card.email = account.email
+    accountCard = { published: mine?.published || false, shown: mine?.shown || false, saved: Boolean(mine) }
+  } catch { accountCard = { failed: true } }
+  accountLoading = false
+  render()
+}
+async function loadMembers() {
+  if (membersLoading) return
+  membersLoading = true
+  try { realMembers = await account.discover() } catch { realMembers = realMembers || [] }
+  membersLoadedAt = Date.now()
+  membersLoading = false
+  render()
+}
+const memberMatches = () => (realMembers || []).filter(member =>
+  (!topicFilter || member.topics.includes(topicFilter)) &&
+  (!regionFilter || regionFilter === 'unsure' || member.place.some(id => countryRegion[id] === regionFilter)) &&
+  (!preferences.speech || member.speech.includes(preferences.speech)))
+const realCard = (member, detail = false) => `
+  <article class="partner"><div class="avatar" aria-hidden="true"></div>
+  <span class="badge">${member.mine ? t('Your card','你的卡片') : t('Member','成员')}</span>
+  <h${detail ? 1 : 3}>${esc(member.name)}</h${detail ? 1 : 3}>
+  <p>${esc(placeText(member.place, member.placeOther))}</p><small>${esc(speechText(member.speech, member.speechOther))}</small>
+  ${tags(member.topics, member.otherTopic)}
+  ${member.bio ? `<blockquote><small>${t('Original', '原文')} · ${languages[member.lang] || esc(member.lang)}</small>
+  <span lang="${esc(member.lang)}">${esc(member.bio)}</span></blockquote>` : ''}
+  ${detail ? '' : `<div class="actions"><a class="button primary" href="#member/${member.id}">${t('View card', '查看卡片')}</a></div>`}</article>`
+function memberPage(id) {
+  const member = (realMembers || []).find(candidate => candidate.id === id)
+  if (!member) return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>
+    <h1>${realMembers ? t('This card isn’t available','这张卡片目前不可见') : t('Loading…','加载中…')}</h1>
+    ${realMembers ? `<p>${t('The member may have hidden or changed her card.','对方可能隐藏或修改了卡片。')}</p>` : ''}`
+  return `<p><a href="#discover">${t('Back to Discover', '返回发现')}</a></p>${realCard(member, true)}
+    <section class="panel">${member.mine ? `<p>${t('This is how members see your card.','其他成员看到的就是这张卡片。')}</p>
+      <a class="button" href="#card">${t('Edit my card','编辑我的卡片')}</a>`
+      : `<h2>${t('Exchange cards','交换卡片')}</h2><p>${t('Exchanging cards with registered members comes in the next update. You can try the whole flow now in the two-account demo.','与注册成员交换卡片将在下一次更新开放。现在可以在双账号演示中体验完整流程。')}</p>
+      <a class="button" href="#live">${t('Try the two-account demo','体验双账号演示')}</a>`}</section>`
+}
+function accountPage(next) {
+  if (account.signedIn) return `<div class="hero"><h1>${t('Your account','你的账户')}</h1></div>
+    <section class="panel"><div class="who"><span class="orb pink md" aria-hidden="true"></span><div><strong>${esc(account.email)}</strong>
+    <small>${t('Your email is used only to sign in. It is never shown to other members.','邮箱只用于登录，不会展示给其他成员。')}</small></div></div>
+    <div class="actions"><a class="button primary" href="#card">${t('My card','我的卡片')}</a><button data-account-signout>${t('Sign out','退出登录')}</button></div></section>`
+  const signup = accountMode === 'signup'
+  const errorText = {
+    login: ['Could not sign in. Check your email and password.','登录失败，请检查邮箱和密码。'],
+    exists: ['An account with this email already exists. Sign in instead.','这个邮箱已注册，请直接登录。'],
+    weak: ['Use a password with at least 8 characters.','密码至少需要 8 个字符。'],
+    email: ['Enter a valid email address.','请输入有效邮箱。'],
+    confirm: ['Check your inbox and confirm your email, then sign in.','请查收邮件并确认邮箱，然后再登录。'],
+    network: ['Could not reach the server. Check your connection and try again.','连不上服务器。请检查网络后重试。'],
+    other: ['Something went wrong. Try again.','操作没有完成，请重试。'],
+  }
+  return `<div class="hero"><h1>${signup ? t('Create your account','创建账户') : t('Sign in','登录')}</h1>
+    <p>${t('An account keeps your card on any device and lets you choose to appear in Discover.','有了账户，你的卡片可以在任何设备上继续编辑，也可以选择展示在发现页。')}</p></div>
+    <section class="panel account-panel"><div class="seg">
+    <button type="button" class="chip" data-account-mode="signin" aria-pressed="${!signup}">${t('Sign in','登录')}</button>
+    <button type="button" class="chip" data-account-mode="signup" aria-pressed="${signup}">${t('Create account','创建账户')}</button></div>
+    ${accountError ? `<p role="alert" class="error">${t(...errorText[accountError])}</p>` : ''}
+    <form id="account-form" novalidate data-next="${esc(next || 'card')}">
+    <label>${t('Email','邮箱')}<input name="email" type="email" required autocomplete="email" value="${esc(accountEmail)}"></label>
+    <label>${t('Password','密码')}<input name="password" type="password" required minlength="${signup ? 8 : 1}" autocomplete="${signup ? 'new-password' : 'current-password'}">
+    ${signup ? `<small>${t('At least 8 characters.','至少 8 个字符。')}</small>` : ''}</label>
+    <button class="primary" ${accountBusy ? 'disabled' : ''}>${signup ? t('Create account','创建账户') : t('Sign in','登录')}</button></form>
+    <p class="note">${t('Your email is used only to sign in. It is never shown to other members.','邮箱只用于登录，不会展示给其他成员。')}</p></section>`
+}
+function accountBar() {
+  if (!account.signedIn) return `<section class="panel account-bar"><div><strong>${t('Save your card to an account','把卡片保存到账户')}</strong>
+    <small>${t('Without an account, your draft stays on this device as a demo.','没有账户时，草稿只作为演示保存在此设备上。')}</small></div>
+    <div class="actions"><a class="button primary" href="#account/card" data-account-mode-link="signup">${t('Create account','创建账户')}</a>
+    <a class="button" href="#account/card" data-account-mode-link="signin">${t('Sign in','登录')}</a></div></section>`
+  if (!accountCard) return `<section class="panel account-bar"><p role="status">${t('Loading your card…','正在加载你的卡片…')}</p></section>`
+  const notices = {
+    saved: ['Draft saved to your account.','草稿已保存到你的账户。'],
+    confirmed: ['Card confirmed. Others see this version once you show it in Discover.','卡片已确认。展示在发现页后，其他成员会看到这个版本。'],
+    shown: ['Your card is now shown in Discover.','你的卡片已展示在发现页。'],
+    hidden: ['Your card is hidden from Discover.','你的卡片已从发现页隐藏。'],
+    error: ['Couldn’t save to your account. Your entries are still here. Try again.','保存到账户失败，输入仍保留。请重试。'],
+  }
+  const status = accountCard.shown ? t('Shown in Discover','已展示在发现页') : accountCard.published ? t('Confirmed · not shown in Discover','已确认 · 未展示在发现页')
+    : accountCard.saved ? t('Draft · not confirmed yet','草稿 · 尚未确认') : t('No card yet','还没有卡片')
+  return `<section class="panel account-bar"><div class="who"><span class="orb pink md" aria-hidden="true"></span><div>
+    <strong>${esc(account.email)}</strong><small>${status}</small></div></div>
+    ${accountNotice ? `<p role="status" class="${accountNotice === 'error' ? 'error' : 'note'}">${t(...notices[accountNotice])}</p>` : ''}
+    <div class="actions">${accountCard.published ? (accountCard.shown
+      ? `<button data-show-card="false" ${accountBusy ? 'disabled' : ''}>${t('Hide from Discover','从发现页隐藏')}</button>`
+      : `<button class="primary" data-show-card="true" ${accountBusy ? 'disabled' : ''}>${t('Show my card in Discover','在发现页展示我的卡片')}</button>`) : ''}</div>
+    <small>${t('Discover shows your nickname, places, languages, topics and introduction. Gender, email and availability are never shown there. Edits appear after you confirm again.',
+      '发现页显示昵称、地区、语言、话题和自我介绍；性别、邮箱和可用时间不会在那里显示。修改后需再次确认才会更新。')}</small></section>`
+}
+
 function discovery(id, step) {
   if (id) {
     const member = members.find(candidate => candidate.id === id)
@@ -180,8 +293,8 @@ function discovery(id, step) {
     <div class="actions"><a class="button primary" href="#live">${t('Try the two-account demo','体验双账号演示')}</a>
     <small>${t('Two real test accounts go from an exchange request to starting co-creation.','两个真实测试账号从交换请求走到开始共创。')}</small></div></section>
     ${filters()}<h2 id="results-title" tabindex="-1">${t('Recommended for you', '为你推荐')}</h2>
-    <p class="muted">${t('Browse demo cards before creating your own.', '可以先浏览演示成员，再填写自己的卡片。')}</p>
-    <div class="grid">${matches.length ? matches.map(member => memberCard(member)).join('') :
+    <p class="muted">${t('Members who chose to show their card come first. Demo members are labelled.', '选择展示卡片的成员排在前面，演示成员会有标注。')}</p>
+    <div class="grid">${matches.length || memberMatches().length ? memberMatches().map(member => realCard(member)).join('') + matches.map(member => memberCard(member)).join('') :
       `<section class="panel"><h3>${t('No partners match yet', '暂时没有符合偏好的伙伴')}</h3>
       <button data-clear>${t('Clear filters', '清除筛选')}</button></section>`}</div>`
 }
@@ -265,11 +378,12 @@ function cardForm() {
     <input name="${key}" type="${type}" value="${esc(card[key])}" ${errors.includes(key) ? 'aria-invalid="true"' : ''}>
     <small>${t(...hints[key])}${key === 'name' ? ` <span data-count="name">${[...(card.name || '')].length} / 30</span>` : ''}</small></label>`
   return `<div class="hero"><h1>${t('Your card','我的卡片')}</h1>
-    <p>${t('Saved as a draft on this device. Nothing is sent until you choose to.','草稿保存在此设备上，在你主动选择之前不会发送任何内容。')}</p></div>
+    <p>${account.signedIn ? t('Saved to your account. Others see it only after you confirm it and choose to show it in Discover.','保存在你的账户中。只有在你确认并选择展示到发现页后，其他成员才能看到。')
+      : t('Saved as a draft on this device. Nothing is sent until you choose to.','草稿保存在此设备上，在你主动选择之前不会发送任何内容。')}</p></div>${accountBar()}
     <div class="two card-layout"><section class="panel">
     <div class="section-head"><span class="cap">${t('Personal info card · Form','个人卡片 · 表单')}</span>
     ${confirmedCard ? `<span class="badge">${t('Confirmed card available','已确认的卡片可供使用')}</span>` : ''}</div>
-    <p class="note">${t('Demo only. Use a fictional email and details.', '仅供演示。请填写虚构邮箱及资料。')}</p>
+    ${account.signedIn ? '' : `<p class="note">${t('Demo only. Use a fictional email and details.', '仅供演示。请填写虚构邮箱及资料。')}</p>`}
     ${errors.length ? `<ul role="alert" class="error">${errors.map(key => `<li>${key.endsWith('Length') || key === 'emailFormat' ?
       t(...labels[key]) : t('Required: ','必填：') + t(...labels[key])}</li>`).join('')}</ul>` : ''}
     ${cardNotice ? `<p role="status">${cardNotice === 'saved' ? t('Draft saved on this device.','草稿已保存在此设备。') : t('Couldn’t save. Your entries are still here. Try again.','保存失败，输入已保留。请重试。')}</p>` : ''}
@@ -280,7 +394,8 @@ function cardForm() {
     <label>${t(...labels.gender)} ${required}<select name="gender" ${errors.includes('gender') ? 'aria-invalid="true"' : ''}><option value="">${t('Choose','请选择')}</option>
     ${options({ woman: ['Woman','女性'], trans: ['Trans woman','跨性别女性'], identity: ['I identify as a woman','我认同为女性'] },card.gender)}</select>
     <small>${t(...hints.gender)}</small></label>
-    ${field('email','email',required)}
+    ${account.signedIn ? `<label>${t(...labels.email)}<input name="email" type="email" value="${esc(account.email)}" readonly>
+    <small>${t('Your account email. Never shown to partners.','你的账户邮箱，不会展示给伙伴。')}</small></label>` : field('email','email',required)}
     <p class="divider"><span>${t('Optional','选填')}</span></p>
     <fieldset><legend>${t('Topics I’d like to talk about','想聊的话题')}</legend><div class="chips">
     ${Object.entries(topics).map(([key,label]) => `<label><input type="checkbox" name="topics" value="${key}" ${card.topics.includes(key) ? 'checked' : ''}> ${t(...label)}</label>`).join('')}
@@ -464,20 +579,23 @@ function support() {
 let live
 function render() {
   const [route = 'discover', id, step] = (location.hash.slice(1) || 'discover').split('/')
-  if (route === 'live') live ??= liveDemo(app, { t, escape: esc, render })
+  if (route === 'live') live ??= liveDemo(app, { t, escape: esc, render, api: account })
   const content = route === 'live' ? live.view() : route === 'discover'
     ? discovery(id, step)
     : route === 'episodes' ? episodes()
     : route === 'support' ? support()
     : route === 'inbox' ? inbox()
     : route === 'card' ? (id === 'preview' ? cardPreview() : cardForm())
+    : route === 'account' ? accountPage(id)
+    : route === 'member' ? memberPage(id)
     : '<h1>' + t(...(pages[route] || ['Page not found', '找不到页面'])) + '</h1>'
   document.documentElement.lang = { zh: 'zh-Hans', 'zh-Hant': 'zh-Hant' }[language] || language
   app.innerHTML = `
     <header><div class="bar"><a class="brand" href="#discover">Unburwomen</a>
     <nav aria-label="${t('Main navigation', '主导航')}">${Object.entries(pages).map(([id,label]) =>
-      '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><button data-open-language aria-haspopup="dialog" aria-label="${t('Change language','切换语言')}">🌐 <span lang="${language}">${languages[language]}</span></button></div></header>
-    <main id="main">${['inbox','episodes','card'].includes(route) ? `<aside class="panel actions" aria-label="${t('Demo controls','演示控制')}">
+      '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><div class="actions head-actions"><a class="button" href="#account"${route === 'account' ? ' aria-current="page"' : ''}>${account.signedIn ? '👤 ' + esc(account.email.split('@')[0]) : t('Sign in','登录')}</a>
+    <button data-open-language aria-haspopup="dialog" aria-label="${t('Change language','切换语言')}">🌐 <span lang="${language}">${languages[language]}</span></button></div></div></header>
+    <main id="main">${['inbox','episodes','card'].includes(route) && !(route === 'card' && account.signedIn) ? `<aside class="panel actions" aria-label="${t('Demo controls','演示控制')}">
     <span class="badge">${t('Local demo','本地演示')}</span>
     <label>${t('Act as','当前身份')} <select data-actor>${options({ self: ['A · You','A · 你'], ...Object.fromEntries(members.map(member => [member.id, 'B · ' + member.name])) },actor)}</select></label>
     <a class="button" href="#inbox">${t('Inbox','收件箱')}</a>
@@ -499,6 +617,8 @@ function render() {
     ${!['en','zh'].includes(language) ? `<p class="note">${t('Machine translated, awaiting review by native speakers.','机器翻译，待母语者校对。')}</p>` : ''}
     ${firstVisit ? '' : `<div class="actions"><button data-close-language>${t('Close','关闭')}</button></div>`}</dialog>
   `
+  if (['card', 'account'].includes(route) && account.signedIn && !accountCard && !accountLoading) loadAccountCard()
+  if (['discover', 'member'].includes(route) && !membersLoading && Date.now() - membersLoadedAt > 20000) loadMembers()
   if (firstVisit || languageOpen) {
     const dialog = app.querySelector('dialog')
     dialog.addEventListener('cancel', event => {
@@ -509,7 +629,53 @@ function render() {
   }
 }
 
+function accountProblem(error) {
+  if (!error?.status) return 'network'
+  const code = String(error.code || '') + ' ' + String(error.message || '')
+  if (/already|exists|registered/i.test(code)) return 'exists'
+  if (/weak|password/i.test(code) && error.status !== 400) return 'weak'
+  if (error.status === 422 && /password/i.test(code)) return 'weak'
+  if ([400, 401].includes(error.status)) return 'login'
+  return 'other'
+}
+async function accountJob(job) {
+  if (accountBusy) return
+  accountBusy = true
+  render()
+  try { await job() } finally { accountBusy = false; render() }
+}
 app.addEventListener('click', event => {
+  const mode = event.target.closest('[data-account-mode]') || event.target.closest('[data-account-mode-link]')
+  if (mode) {
+    accountMode = mode.dataset.accountMode || mode.dataset.accountModeLink
+    accountError = ''
+    if (mode.dataset.accountMode) { render(); app.querySelector(`[data-account-mode="${accountMode}"]`)?.focus(); return }
+  }
+  if (event.target.closest('[data-account-signout]')) {
+    accountJob(async () => {
+      await account.signOut()
+      accountCard = null
+      accountNotice = ''
+      card = blankCard(language)
+      confirmedCard = undefined
+      try { localStorage.removeItem('uw-card'); localStorage.removeItem('uw-confirmed-card') } catch {}
+      membersLoadedAt = 0
+    })
+    return
+  }
+  const show = event.target.closest('[data-show-card]')
+  if (show) {
+    const shown = show.dataset.showCard === 'true'
+    accountJob(async () => {
+      try {
+        await account.showCard(shown)
+        accountCard = { ...accountCard, shown }
+        accountNotice = shown ? 'shown' : 'hidden'
+        membersLoadedAt = 0
+      } catch { accountNotice = 'error' }
+    })
+    return
+  }
   const chip = event.target.closest('button[data-filter]')
   if (chip) {
     const { filter, value } = chip.dataset
@@ -578,6 +744,13 @@ app.addEventListener('click', event => {
       'discover/' + pendingMember + '/' + pendingAction : 'card'
     pendingMember = undefined
     render()
+    if (!errors.length && account.signedIn) accountJob(async () => {
+      try {
+        await account.confirmCard(card)
+        accountCard = { ...accountCard, saved: true, published: true }
+        accountNotice = 'confirmed'
+      } catch { accountNotice = 'error' }
+    })
   }
   if (event.target.closest('[data-clear]')) {
     topicFilter = ''
@@ -622,9 +795,39 @@ app.addEventListener('submit', event => {
     event.preventDefault()
     captureCard(event.target)
     errors = event.submitter?.value === 'save' ? [] : validateCard(card)
-    if (event.submitter?.value === 'save') saveCard()
-    else if (!errors.length) location.hash = 'card/preview'
+    if (event.submitter?.value === 'save') {
+      saveCard()
+      if (account.signedIn) accountJob(async () => {
+        try {
+          await account.saveCard(card)
+          accountCard = { ...accountCard, saved: true }
+          accountNotice = 'saved'
+        } catch { accountNotice = 'error' }
+      })
+    } else if (!errors.length) location.hash = 'card/preview'
     render()
+  }
+  if (event.target.id === 'account-form') {
+    event.preventDefault()
+    const data = new FormData(event.target)
+    const next = event.target.dataset.next || 'card'
+    const email = String(data.get('email')).trim()
+    accountEmail = email
+    const password = String(data.get('password'))
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { accountError = 'email'; render(); return }
+    if (accountMode === 'signup' && password.length < 8) { accountError = 'weak'; render(); return }
+    accountJob(async () => {
+      accountError = ''
+      try {
+        if (accountMode === 'signup') {
+          if (!(await account.signUp(email, password))) { accountError = 'confirm'; accountMode = 'signin'; return }
+        } else await account.signIn(email, password)
+        accountCard = null
+        accountNotice = ''
+        membersLoadedAt = 0
+        location.hash = next
+      } catch (error) { accountError = accountProblem(error) }
+    })
   }
   if (event.target.id === 'preferences') {
     event.preventDefault()

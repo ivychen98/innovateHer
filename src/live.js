@@ -43,8 +43,7 @@ export function when(at, locale, zone) {
   catch { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at)) }
 }
 
-export function liveDemo(root, { t, escape, render }) {
-  const api = liveClient()
+export function liveDemo(root, { t, escape, render, api = liveClient() }) {
   const browser = typeof window !== 'undefined' && typeof document !== 'undefined'
   let state
   let busy = false
