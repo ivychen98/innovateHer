@@ -257,7 +257,7 @@ export function liveDemo(root, { t, escape, render }) {
   // Re-render without losing a half-typed topic or the focused control.
   function redraw() {
     if (!browser) return render()
-    const kept = ['#live-topic input', '#live-outline textarea', '#live-booking input', '#live-booking select']
+    const kept = ['#live-topic input', '#live-outline textarea', '#live-booking input']
       .map(selector => [selector, root.querySelector(selector)?.value])
     const focused = document.activeElement
     const focusKey = focused?.dataset?.liveAction ? `[data-live-action="${focused.dataset.liveAction}"]`
