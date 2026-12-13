@@ -214,3 +214,4 @@ dialog{max-height:calc(100vh - 32px);overflow:auto}
 .bar>nav{flex:1;justify-content:center}
 @media(max-width:960px){.bar>nav{order:3;flex-basis:100%;justify-content:flex-start;overflow-x:auto;flex-wrap:nowrap}.bar>nav a{white-space:nowrap}}
 footer .slogan{font-family:var(--serif);font-size:1.1rem;font-weight:600;color:var(--ink);margin:2px 0 4px}
+.lang-soon{grid-column:1/-1;margin:10px 0 0;font-size:.72rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--subtle)}

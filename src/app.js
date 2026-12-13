@@ -490,10 +490,10 @@ function render() {
     <h2 id="language-title">${firstVisit ? 'Choose your language · 选择语言' : t('Choose your language','选择语言')}</h2></div></div>
     <p class="note">${firstVisit ? 'Used for menus, guidance and buttons. Cards always keep the language their owner wrote them in. · 用于菜单、提示和按钮。卡片始终保留作者原文。'
       : t('Used for menus, guidance and buttons. Cards always keep the language their owner wrote them in.','用于菜单、提示和按钮。卡片始终保留作者原文。')}</p>
-    <div class="lang-grid">${Object.entries(languages).map(([id, name]) => {
+    <div class="lang-grid">${[...interfaceLanguages, ...Object.keys(languages).filter(id => !interfaceLanguages.includes(id))].map(id => [id, languages[id]]).map(([id, name], index) => {
       const ready = interfaceLanguages.includes(id)
-      return `<button data-language="${id}" aria-pressed="${!firstVisit && language === id}" ${ready ? '' : 'disabled'}>
-      <strong lang="${id}">${name}</strong><small>${firstVisit ? languageNames[id][0] : t(...languageNames[id])}${ready ? '' : ' · ' + (firstVisit ? 'Coming soon' : t('Coming soon','即将支持'))}</small></button>` }).join('')}</div>
+      return `${index === interfaceLanguages.length ? `<p class="lang-soon">${firstVisit ? 'Coming soon · 即将支持' : t('Coming soon','即将支持')}</p>` : ''}<button data-language="${id}" aria-pressed="${!firstVisit && language === id}" ${ready ? '' : 'disabled'}>
+      <strong lang="${id}">${name}</strong><small>${firstVisit ? languageNames[id][0] : t(...languageNames[id])}</small></button>` }).join('')}</div>
     <p class="note">${firstVisit ? 'Menus are available in English, 简体中文, 繁體中文, 한국어, 日本語, Español, Tiếng Việt and हिन्दी for now. Other languages are coming soon. · 目前菜单支持 English、简体中文、繁體中文、한국어、日本語、Español、Tiếng Việt 和 हिन्दी，其他语言即将支持。'
       : t('Menus are available in English, 简体中文, 繁體中文, 한국어, 日本語, Español, Tiếng Việt and हिन्दी for now. Other languages are coming soon.','目前菜单支持 English、简体中文、繁體中文、한국어、日本語、Español、Tiếng Việt 和 हिन्दी，其他语言即将支持。')}</p>
     ${!['en','zh'].includes(language) ? `<p class="note">${t('Machine translated, awaiting review by native speakers.','机器翻译，待母语者校对。')}</p>` : ''}
