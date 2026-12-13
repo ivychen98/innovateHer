@@ -8,7 +8,7 @@ export const regions = {
   asia: ['Asia', '亚洲'], americas: ['Americas', '美洲'], oceania: ['Oceania', '大洋洲'],
   europe: ['Europe', '欧洲'], africa: ['Africa', '非洲'],
 }
-export const languages = { en: 'English', zh: '简体中文', ko: '한국어', es: 'Español', ja: '日本語', sw: 'Kiswahili' }
+export const languages = { en: 'English', zh: '简体中文', 'zh-Hant': '繁體中文', ko: '한국어', ja: '日本語', es: 'Español', fr: 'Français', pt: 'Português', de: 'Deutsch', vi: 'Tiếng Việt', th: 'ไทย', id: 'Bahasa Indonesia', hi: 'हिन्दी', ar: 'العربية', sw: 'Kiswahili' }
 export const members = [
   { id: 'mina', name: 'Mina', place: ['Seoul, South Korea', '韩国首尔'], region: 'asia', speech: ['ko','en'], topics: ['work','solo'], lang: 'ko', bio: '회사 일과 내 시간 사이에서 균형을 찾는 중이에요。', translations: { en: 'I’m trying to find a balance between work and my own time.', zh: '我正在寻找工作和个人时间之间的平衡。' }, time: 'evenings', experience: 'similar', zone: 'Asia/Seoul' },
   { id: 'lucia', name: 'Lucía', place: ['Mexico City, Mexico', '墨西哥墨西哥城'], region: 'americas', speech: ['es','en'], topics: ['motherhood','caregiving'], lang: 'es', bio: 'Mamá de dos, trabajo a medio tiempo y aprendo a pedir ayuda.', time: 'weekends', experience: 'different', zone: 'America/Mexico_City' },

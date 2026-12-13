@@ -19,7 +19,7 @@ if (mode === 'build') {
         return
       }
       const content = await readFile(file)
-      res.writeHead(200, { 'Content-Type': types[extname(file)] + '; charset=utf-8' }).end(content)
+      res.writeHead(200, { 'Content-Type': types[extname(file)] + '; charset=utf-8', 'Cache-Control': mode === 'preview' ? 'no-cache' : 'no-store' }).end(content)
     } catch {
       res.writeHead(404).end()
     }

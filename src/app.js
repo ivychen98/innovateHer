@@ -24,8 +24,9 @@ const storage = {
   setItem(key, value) { return localStorage.setItem(key, value) },
 }
 const demo = () => t('Demo member', '演示成员')
-const tags = ids => '<div class="chips">' + ids.map(id =>
-  '<span class="tag">' + t(...topics[id]) + '</span>').join('') + '</div>'
+const tags = (ids, other) => '<div class="chips">' + ids.filter(id => topics[id]).map(id =>
+  '<span class="tag">' + t(...topics[id]) + '</span>').join('') +
+  (ids.includes('other') && other?.trim() ? '<span class="tag">' + esc(other.trim()) + '</span>' : '') + '</div>'
 const memberCard = (member, detail = false) => `
   <article class="partner"><div class="avatar" aria-hidden="true">${member.name[0]}</div>
   <span class="badge">${demo()}</span><h${detail ? 1 : 3}>${esc(member.name)}</h${detail ? 1 : 3}>
@@ -177,6 +178,7 @@ try { confirmedCard = JSON.parse(localStorage.getItem('uw-confirmed-card')) } ca
 try {
   const saved = JSON.parse(localStorage.getItem('uw-card'))
   if (saved) card = { ...card, ...saved }
+  for (const key of ['place', 'speech']) if (!Array.isArray(card[key])) card[key] = []
 } catch {}
 function saveCard() {
   try {
@@ -189,16 +191,19 @@ function saveCard() {
   }
 }
 const labels = {
-  name: ['Name or nickname','昵称'], place: ['Region','地区'], speech: ['Languages I speak','口语'],
+  name: ['Name or nickname','昵称'], place: ['Regions','地区'], speech: ['Languages I speak','会说的语言'],
   gender: ['Gender','性别'], email: ['Email','邮箱'], bio: ['A few words about me','自我介绍'],
   availability: ['When I’m usually free','通常空闲的时间'],
   nameLength: ['Use at most 30 characters for your nickname.','昵称最多 30 个字符。'],
   emailFormat: ['Enter a valid email address.','请输入有效邮箱。'],
   bioLength: ['Use at most 200 characters for your introduction.','自我介绍最多 200 个字符。'],
 }
+const listOf = (value, label) => Array.isArray(value) ? value.map(label).filter(Boolean).join(', ') : value || ''
+const placeText = value => listOf(value, id => countries[id] ? t(...countries[id]) : '')
+const speechText = value => { const text = listOf(value, id => languages[id] || ''); return text ? t('Speaks ','口语 ') + text : '' }
 function sharedCard(profile, includeAvailability = false) {
   return `<article class="partner"><span class="avatar mine" aria-hidden="true"></span><h2>${esc(profile.name)}</h2>
-    <p>${[profile.place, profile.speech].filter(Boolean).map(esc).join(' · ')}</p>${tags(profile.topics)}
+    <p>${[placeText(profile.place), speechText(profile.speech)].filter(Boolean).map(esc).join(' · ')}</p>${tags(profile.topics, profile.otherTopic)}
     ${profile.bio ? `<blockquote><small>${t('Original','原文')} · ${languages[profile.lang]}</small>
     <span lang="${profile.lang}">${esc(profile.bio)}</span></blockquote>` : ''}
     ${includeAvailability && profile.availability ? `<p>${t('Availability','可用时间')} · ${esc(profile.availability)}</p>` : ''}</article>`
@@ -212,8 +217,8 @@ function cardPreview() {
 }
 const hints = {
   name: ['What should partners call you? Any language.','伙伴怎么称呼你？任何语言都可以。'],
-  place: ['Pick the place you want to show. We don’t use your location.','填写你愿意展示的地方，我们不会读取你的定位。'],
-  speech: ['For example: 简体中文 · Native, English · Fluent','例如：简体中文 · 母语，English · 流利'],
+  place: ['Choose one or more places you want to show. We don’t use your location.','选择一个或多个你愿意展示的地方，我们不会读取你的定位。'],
+  speech: ['Choose every language you’re happy to talk in.','选择所有你愿意用来交流的语言。'],
   gender: ['Women, trans women and anyone who identifies as a woman are welcome.','欢迎女性、跨性别女性以及所有认同自己为女性的人。'],
   email: ['Used only for your account. Never shown to partners.','只用于你的账号，不会展示给伙伴。'],
   bio: ['Share only what you’re comfortable with. We won’t add anything.','只写你愿意分享的内容，我们不会替你添加。'],
@@ -223,6 +228,11 @@ function livePreview() {
   return `<span class="cap">${t('Live preview','实时预览')}</span><h2>${t('How partners see you','伙伴看到的卡片')}</h2>
     ${card.name || card.bio ? sharedCard(card) : `<p class="note">${t('Your card appears here as you type.','填写时，卡片会显示在这里。')}</p>`}
     <p class="note">${t('Viewers who use another language will also see a labelled translation under your original words.','使用其他语言的查看者，会在你的原文下方看到标注过的译文。')}</p>`
+}
+function choices(key, items, required, label) {
+  return `<fieldset ${errors.includes(key) ? 'aria-invalid="true"' : ''}><legend>${t(...labels[key])} ${required}</legend>
+    <div class="chips">${Object.entries(items).map(([id, value]) => `<label><input type="checkbox" name="${key}" value="${id}" ${card[key].includes(id) ? 'checked' : ''}> <span lang="${key === 'speech' ? id : ''}">${label(value)}</span></label>`).join('')}</div>
+    <small>${t(...hints[key])}</small></fieldset>`
 }
 function cardForm() {
   const required = `<span class="req">${t('Required','必填')}</span>`
@@ -239,14 +249,19 @@ function cardForm() {
       t(...labels[key]) : t('Required: ','必填：') + t(...labels[key])}</li>`).join('')}</ul>` : ''}
     ${cardNotice ? `<p role="status">${cardNotice === 'saved' ? t('Draft saved on this device.','草稿已保存在此设备。') : t('Couldn’t save. Your entries are still here. Try again.','保存失败，输入已保留。请重试。')}</p>` : ''}
     <form id="my-card" novalidate>
-    ${field('name','text',required)}${field('place','text',required)}${field('speech','text',required)}
+    ${field('name','text',required)}
+    ${choices('place', countries, required, value => t(...value))}
+    ${choices('speech', languages, required, value => value)}
     <label>${t(...labels.gender)} ${required}<select name="gender" ${errors.includes('gender') ? 'aria-invalid="true"' : ''}><option value="">${t('Choose','请选择')}</option>
     ${options({ woman: ['Woman','女性'], trans: ['Trans woman','跨性别女性'], identity: ['I identify as a woman','我认同为女性'] },card.gender)}</select>
     <small>${t(...hints.gender)}</small></label>
     ${field('email','email',required)}
     <p class="divider"><span>${t('Optional','选填')}</span></p>
     <fieldset><legend>${t('Topics I’d like to talk about','想聊的话题')}</legend><div class="chips">
-    ${Object.entries(topics).map(([key,label]) => `<label><input type="checkbox" name="topics" value="${key}" ${card.topics.includes(key) ? 'checked' : ''}> ${t(...label)}</label>`).join('')}</div></fieldset>
+    ${Object.entries(topics).map(([key,label]) => `<label><input type="checkbox" name="topics" value="${key}" ${card.topics.includes(key) ? 'checked' : ''}> ${t(...label)}</label>`).join('')}
+    <label><input type="checkbox" name="topics" value="other" ${card.topics.includes('other') ? 'checked' : ''}> ${t('Other','其他')}</label></div>
+    <label id="other-topic" ${card.topics.includes('other') ? '' : 'hidden'}>${t('Your own topic · optional','你的话题 · 选填')}
+    <input name="otherTopic" maxlength="40" value="${esc(card.otherTopic)}" placeholder="${t('For example: Returning to study','例如：重返校园')}"></label></fieldset>
     <label>${t(...labels.bio)}<textarea name="bio">${esc(card.bio)}</textarea>
     <small>${t(...hints.bio)} <span data-count="bio">${[...(card.bio || '')].length} / 200</span></small></label>
     <label>${t('Original language','原文语言')}<select name="lang">${options(languages,card.lang)}</select></label>
@@ -258,7 +273,7 @@ function cardForm() {
 
 function captureCard(form) {
   const values = new FormData(form)
-  card = { ...card, ...Object.fromEntries(values), topics: values.getAll('topics') }
+  card = { ...card, ...Object.fromEntries(values), topics: values.getAll('topics'), place: values.getAll('place'), speech: values.getAll('speech') }
 }
 
 function episodes() {
@@ -512,8 +527,8 @@ app.addEventListener('click', event => {
   if (event.target.closest('[data-confirm-card]')) {
     errors = validateCard(card)
     if (!errors.length && saveCard()) {
-      const { name, place, speech, topics, bio, lang, availability } = card
-      const profile = { name, place, speech, topics, bio, lang, availability }
+      const { name, place, speech, topics, otherTopic, bio, lang, availability } = card
+      const profile = { name, place, speech, topics, otherTopic: topics.includes('other') ? otherTopic : '', bio, lang, availability }
       try {
         localStorage.setItem('uw-confirmed-card', JSON.stringify(profile))
         confirmedCard = profile
@@ -569,6 +584,7 @@ app.addEventListener('submit', event => {
 app.addEventListener('input', event => {
   if (event.target.form?.id !== 'my-card') return
   captureCard(event.target.form)
+  app.querySelector('#other-topic')?.toggleAttribute('hidden', !card.topics.includes('other'))
   const preview = app.querySelector('#card-preview')
   if (preview) preview.innerHTML = livePreview()
   for (const [key, max] of [['name', 30], ['bio', 200]]) {

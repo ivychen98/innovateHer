@@ -1,10 +1,11 @@
 export function blankCard(language) {
-  return { name: '', place: '', speech: '', gender: '', email: '', topics: [], bio: '', availability: '', lang: language }
+  return { name: '', place: [], speech: [], gender: '', email: '', topics: [], otherTopic: '', bio: '', availability: '', lang: language }
 }
 export function validateCard(card) {
   const errors = []
   for (const field of ['name', 'place', 'speech', 'gender', 'email']) {
-    if (!card[field]?.trim()) errors.push(field)
+    const value = card[field]
+    if (Array.isArray(value) ? !value.length : !value?.trim()) errors.push(field)
   }
   if ([...card.name.trim()].length > 30) errors.push('nameLength')
   if (card.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(card.email.trim())) errors.push('emailFormat')

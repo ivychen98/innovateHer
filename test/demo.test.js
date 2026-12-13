@@ -95,7 +95,7 @@ test('updates invalidate approvals and publication needs review for the current 
 })
 
 test('card validation accepts multilingual nicknames and enforces required fields', () => {
-  const card = { ...blankCard('zh'), name: '云'.repeat(30), place: 'Melbourne', speech: '中文', gender: 'woman', email: 'demo@example.com' }
+  const card = { ...blankCard('zh'), name: '云'.repeat(30), place: ['au'], speech: ['zh', 'en'], gender: 'woman', email: 'demo@example.com' }
   assert.deepEqual(validateCard(card), [])
   assert.deepEqual(validateCard({ ...card, name: '云'.repeat(31), email: 'invalid' }), ['nameLength', 'emailFormat'])
   assert.deepEqual(validateCard(blankCard('en')), ['name', 'place', 'speech', 'gender', 'email'])

@@ -46,8 +46,15 @@ def run(lang, viewport, mobile):
         page.locator('#my-card input[name="name"]').fill("Ivy")
         expect(page.locator("#card-preview")).to_contain_text("Ivy")  # live preview
         expect(page.locator('[data-count="name"]')).to_have_text("3 / 30")
-        for name, value in {"name": "Ivy", "place": "Melbourne", "speech": "English, 中文", "email": "ivy@example.com"}.items():
+        for name, value in {"name": "Ivy", "email": "ivy@example.com"}.items():
             page.locator(f'#my-card input[name="{name}"]').fill(value)
+        for name, value in (("place", "au"), ("place", "cn"), ("speech", "zh"), ("speech", "en")):
+            page.locator(f'#my-card input[name="{name}"][value="{value}"]').locator("xpath=..").click()
+        expect(page.locator("#card-preview")).to_contain_text(T("Australia, China", "澳大利亚, 中国"))
+        expect(page.locator("#other-topic")).to_be_hidden()
+        page.locator('#my-card input[name="topics"][value="other"]').locator("xpath=..").click()
+        page.locator('#my-card input[name="otherTopic"]').fill(T("Returning to study", "重返校园"))
+        expect(page.locator("#card-preview")).to_contain_text(T("Returning to study", "重返校园"))
         page.locator('#my-card select[name="gender"]').select_option("woman")
         page.locator('#my-card textarea[name="bio"]').fill(T("New to work and learning to say no.", "刚工作，正在学习拒绝。"))
         page.locator("#my-card button.primary").click()
