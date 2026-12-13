@@ -203,7 +203,7 @@ export function liveDemo(root, { t, escape, render }) {
   }
   // Quiet background check so B sees A's request without pressing anything.
   async function poll() {
-    if (busy || !api.signedIn || !onLive() || document.visibilityState === 'hidden') return
+    if (busy || !api.signedIn || !onLive()) return
     try {
       const latest = await api.act('read')
       if (busy || JSON.stringify(latest) === JSON.stringify(state)) return
@@ -215,6 +215,7 @@ export function liveDemo(root, { t, escape, render }) {
   if (browser) {
     timer = setInterval(poll, 4000)
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') poll() })
+    window.addEventListener('focus', poll)
   }
   function refresh() {
     if (api.signedIn) return run(async () => { state = await api.act('read') })
