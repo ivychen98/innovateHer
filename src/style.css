@@ -205,3 +205,12 @@ main>aside.panel select{width:auto;margin:0;padding:8px 14px}
 .lang-grid button[aria-pressed=true]{background:var(--blue-btn);color:#15303c}
 .lang-grid button[aria-pressed=true] small{color:#15303c}
 dialog{max-height:calc(100vh - 32px);overflow:auto}
+
+/* card preview page: one card, actions aligned under it */
+.preview-wrap{max-width:640px;display:grid;gap:18px}
+.preview-wrap>.partner{margin:0}
+.preview-wrap>.actions,.preview-wrap>.note,.preview-wrap>p{margin:0}
+/* header: keep brand and language button on one row; nav wraps below on narrower screens */
+.bar>nav{flex:1;justify-content:center}
+@media(max-width:960px){.bar>nav{order:3;flex-basis:100%;justify-content:flex-start;overflow-x:auto;flex-wrap:nowrap}.bar>nav a{white-space:nowrap}}
+footer .slogan{font-family:var(--serif);font-size:1.1rem;font-weight:600;color:var(--ink);margin:2px 0 4px}

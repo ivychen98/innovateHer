@@ -2,6 +2,7 @@ import { liveDemo } from './live.js'
 import { freshDemo, loadDemo, sendExchange, replyExchange, inviteEpisode, episodeAction, readyToRecord } from './demo.js'
 import { blankCard, validateCard } from './card.js'
 import { members, topics, regions, languages, languageNames } from './data.js'
+import { dictionary } from './i18n.js'
 const app = document.querySelector('#app')
 const pages = {
   discover: ['Discover', '发现'],
@@ -12,10 +13,24 @@ const pages = {
 }
 let savedLanguage
 try { savedLanguage = localStorage.getItem('uw-language') } catch {}
-let language = savedLanguage === 'zh' ? 'zh' : 'en'
-let firstVisit = !(savedLanguage in languages)
+// Interface languages with full menus; the rest of the 15 card languages are listed as coming soon.
+const interfaceLanguages = ['en', 'zh', 'zh-Hant', 'ko', 'ja', 'es']
+let language = interfaceLanguages.includes(savedLanguage) ? savedLanguage : 'en'
+let firstVisit = !interfaceLanguages.includes(savedLanguage)
 let languageOpen = false
-const t = (en, zh) => language === 'zh' ? zh : en
+const patterns = {}
+function translate(en) {
+  const words = dictionary[language] || {}
+  if (en in words) return words[en]
+  patterns[language] ??= Object.entries(words).filter(([key]) => key.includes('{}')).map(([key, value]) =>
+    [new RegExp('^' + key.split('{}').map(part => part.replace(/[.*+?^$()|[\]\\]/g, '\\$&')).join('(.+?)') + '$'), value])
+  for (const [pattern, value] of patterns[language]) {
+    const match = en.match(pattern)
+    if (match) { let index = 1; return value.replace(/\{\}/g, () => match[index++]) }
+  }
+  return en
+}
+const t = (en, zh) => language === 'en' ? en : language === 'zh' ? zh : translate(en)
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -200,7 +215,7 @@ const labels = {
   bioLength: ['Use at most 200 characters for your introduction.','自我介绍最多 200 个字符。'],
 }
 const listOf = (value, label, other) => Array.isArray(value) ? [...value.map(label),
-  value.includes('other') ? (other || '').trim() : ''].filter(Boolean).join(', ') : value || ''
+  value.includes('other') ? (other || '').trim() : ''].filter(Boolean).join(t(', ', '、')) : value || ''
 const placeText = (value, other) => listOf(value, id => countries[id] ? t(...countries[id]) : '', other)
 const speechText = (value, other) => { const text = listOf(value, id => languages[id] || '', other); return text ? t('Speaks ','口语 ') + text : '' }
 function sharedCard(profile, includeAvailability = false) {
@@ -212,10 +227,10 @@ function sharedCard(profile, includeAvailability = false) {
 }
 function cardPreview() {
   return `<div class="hero"><h1>${t('How partners see you','伙伴看到的卡片')}</h1>
-    <p>${t('Check what partners will see before you confirm.','确认之前，看看伙伴会看到什么。')}</p></div><section class="panel preview-panel">
+    <p>${t('Check what partners will see before you confirm.','确认之前，看看伙伴会看到什么。')}</p></div><div class="preview-wrap">
     ${sharedCard(card)}${card.availability ? `<p>${t('Visible after exchange','交换后可见')} · ${esc(card.availability)}</p>` : ''}<div class="actions"><a class="button" href="#card">${t('Edit','继续编辑')}</a>
     <button class="primary" data-confirm-card>${t('Confirm my card','确认卡片')}</button></div>
-    <p class="note">${t('Your email is never shown on your card.','你的邮箱不会显示在卡片上。')}</p></section>`
+    <p class="note">${t('Your email is never shown on your card.','你的邮箱不会显示在卡片上。')}</p></div>`
 }
 const hints = {
   name: ['What should partners call you? Any language.','伙伴怎么称呼你？任何语言都可以。'],
@@ -457,17 +472,17 @@ function render() {
     : route === 'inbox' ? inbox()
     : route === 'card' ? (id === 'preview' ? cardPreview() : cardForm())
     : '<h1>' + t(...(pages[route] || ['Page not found', '找不到页面'])) + '</h1>'
-  document.documentElement.lang = language === 'zh' ? 'zh-Hans' : 'en'
+  document.documentElement.lang = { zh: 'zh-Hans', 'zh-Hant': 'zh-Hant' }[language] || language
   app.innerHTML = `
     <header><div class="bar"><a class="brand" href="#discover">Unburwomen</a>
     <nav aria-label="${t('Main navigation', '主导航')}">${Object.entries(pages).map(([id,label]) =>
-      '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><button data-open-language aria-haspopup="dialog" aria-label="${t('Change language','切换语言')}">🌐 <span lang="${savedLanguage || language}">${languages[savedLanguage] || languages[language]}</span></button></div></header>
+      '<a href="#' + id + '"' + (id === route ? ' aria-current="page"' : '') + '>' + t(...label) + '</a>').join('')}</nav><button data-open-language aria-haspopup="dialog" aria-label="${t('Change language','切换语言')}">🌐 <span lang="${language}">${languages[language]}</span></button></div></header>
     <main id="main">${['inbox','episodes','card'].includes(route) ? `<aside class="panel actions" aria-label="${t('Demo controls','演示控制')}">
     <span class="badge">${t('Local demo','本地演示')}</span>
     <label>${t('Act as','当前身份')} <select data-actor>${options({ self: ['A · You','A · 你'], ...Object.fromEntries(members.map(member => [member.id, 'B · ' + member.name])) },actor)}</select></label>
     <a class="button" href="#inbox">${t('Inbox','收件箱')}</a>
     <button data-reset-demo>${t('Reset demo activity','重置演示活动')}</button></aside>` : ''}
-    ${demoError ? `<p role="alert">${t('Could not save. Try again.','保存失败，请重试。')}</p>` : ''}${content}</main><footer><div class="section-head"><strong>Unburwomen</strong>
+    ${demoError ? `<p role="alert">${t('Could not save. Try again.','保存失败，请重试。')}</p>` : ''}${content}</main><footer><div class="section-head"><div><strong>Unburwomen</strong><p class="slogan">${t('Mental health support without borders.','让心理健康帮助无国界。')}</p></div>
     <a href="#support">${t('Support resources','支持资源')}</a></div>
     <small>${t('A place to meet and talk. For counselling or urgent help, reach a local service.','这里提供认识伙伴与交流的空间。如需咨询或紧急援助，请联系当地服务。')}</small></footer>
     <dialog aria-labelledby="language-title"><div class="who"><span class="orb lav md" aria-hidden="true"></span><div>
@@ -475,10 +490,13 @@ function render() {
     <h2 id="language-title">${firstVisit ? 'Choose your language · 选择语言' : t('Choose your language','选择语言')}</h2></div></div>
     <p class="note">${firstVisit ? 'Used for menus, guidance and buttons. Cards always keep the language their owner wrote them in. · 用于菜单、提示和按钮。卡片始终保留作者原文。'
       : t('Used for menus, guidance and buttons. Cards always keep the language their owner wrote them in.','用于菜单、提示和按钮。卡片始终保留作者原文。')}</p>
-    <div class="lang-grid">${Object.entries(languages).map(([id, name]) => `<button data-language="${id}" aria-pressed="${(savedLanguage || '') === id}">
-      <strong lang="${id}">${name}</strong><small>${firstVisit ? languageNames[id][0] : t(...languageNames[id])}</small></button>`).join('')}</div>
-    <p class="note">${firstVisit ? 'Menus are available in English and 简体中文 for now. Other choices show English menus until a translation is ready. · 目前菜单只有英文和简体中文，选择其他语言时暂以英文显示。'
-      : t('Menus are available in English and 简体中文 for now. Other choices show English menus until a translation is ready.','目前菜单只有英文和简体中文，选择其他语言时暂以英文显示。')}</p>
+    <div class="lang-grid">${Object.entries(languages).map(([id, name]) => {
+      const ready = interfaceLanguages.includes(id)
+      return `<button data-language="${id}" aria-pressed="${!firstVisit && language === id}" ${ready ? '' : 'disabled'}>
+      <strong lang="${id}">${name}</strong><small>${firstVisit ? languageNames[id][0] : t(...languageNames[id])}${ready ? '' : ' · ' + (firstVisit ? 'Coming soon' : t('Coming soon','即将支持'))}</small></button>` }).join('')}</div>
+    <p class="note">${firstVisit ? 'Menus are available in English, 简体中文, 繁體中文, 한국어, 日本語 and Español for now. Other languages are coming soon. · 目前菜单支持 English、简体中文、繁體中文、한국어、日本語 和 Español，其他语言即将支持。'
+      : t('Menus are available in English, 简体中文, 繁體中文, 한국어, 日本語 and Español for now. Other languages are coming soon.','目前菜单支持 English、简体中文、繁體中文、한국어、日本語 和 Español，其他语言即将支持。')}</p>
+    ${['zh-Hant','ko','ja','es'].includes(language) ? `<p class="note">${t('Machine translated, awaiting review by native speakers.','机器翻译，待母语者校对。')}</p>` : ''}
     ${firstVisit ? '' : `<div class="actions"><button data-close-language>${t('Close','关闭')}</button></div>`}</dialog>
   `
   if (firstVisit || languageOpen) {
@@ -580,7 +598,8 @@ app.addEventListener('click', event => {
   if (option) {
     const forms = firstVisit ? [] : preserveFormValues()
     const choice = option.dataset.language
-    language = choice === 'zh' ? 'zh' : 'en'
+    if (!interfaceLanguages.includes(choice)) return
+    language = choice
     if (firstVisit && !card.name && !card.bio) card.lang = choice
     firstVisit = false
     languageOpen = false

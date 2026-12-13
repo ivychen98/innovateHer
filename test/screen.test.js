@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
 
-const sources = await Promise.all(['data', 'card', 'demo', 'app'].map(async name =>
+const sources = await Promise.all(['data', 'card', 'demo', 'i18n', 'app'].map(async name =>
   (await readFile(new URL('../src/' + name + '.js', import.meta.url), 'utf8'))
     .replace(/^import .*$/gm, '').replace(/^export /gm, '')))
 
@@ -63,4 +63,14 @@ test('episode planning renders the shared topic, time zones and gated recording 
   assert.match(app.innerHTML, /Australia\/Melbourne/)
   assert.match(app.innerHTML, /Asia\/Seoul/)
   assert.match(app.innerHTML, /data-episode-action="record" data-member="mina" disabled/)
+})
+
+test('interface switches to Traditional Chinese, Korean, Japanese and Spanish, with filled-in values', () => {
+  const expected = { 'zh-Hant': '找一個可以聊聊的人。', ko: '함께 이야기할 사람을 찾아보세요.', ja: '話せる相手を見つけよう。', es: 'Encuentra a alguien con quien hablar.' }
+  for (const [code, heading] of Object.entries(expected)) {
+    const { app } = screen('#discover', code)
+    assert.ok(app.innerHTML.includes(heading), code)
+  }
+  assert.match(screen('#discover', 'ko').app.innerHTML, /데모 파트너 4명 표시 중/)
+  assert.match(screen('#discover', 'es').app.innerHTML, /Mostrando 4 compañeras de demostración/)
 })

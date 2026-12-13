@@ -26,11 +26,12 @@ def run(lang, viewport, mobile):
         page.locator("dialog").get_by_role("button", name="简体中文" if lang == "zh" else "English").click()
         page.reload()
         expect(page.get_by_role("heading", name=T("Find someone to talk with.", "找一个可以聊聊的人。"))).to_be_visible()
-        # All 15 languages are offered; a language without menus yet falls back to English menus
+        # All 15 languages are listed; six have menus, the rest are marked coming soon
         page.locator("[data-open-language]").click()
         expect(page.locator("dialog [data-language]")).to_have_count(15)
+        expect(page.locator("dialog [data-language]:disabled")).to_have_count(9)
         page.locator('dialog [data-language="ko"]').click()
-        expect(page.get_by_role("heading", name="Find someone to talk with.")).to_be_visible()
+        expect(page.get_by_role("heading", name="함께 이야기할 사람을 찾아보세요.")).to_be_visible()
         expect(page.locator("[data-open-language]")).to_contain_text("한국어")
         page.reload()
         expect(page.locator("dialog")).not_to_be_visible()
@@ -61,7 +62,7 @@ def run(lang, viewport, mobile):
             page.locator(f'#my-card input[name="{name}"]').fill(value)
         for name, value in (("place", "au"), ("place", "cn"), ("speech", "zh"), ("speech", "en")):
             page.locator(f'#my-card input[name="{name}"][value="{value}"]').locator("xpath=..").click()
-        expect(page.locator("#card-preview")).to_contain_text(T("Australia, China", "澳大利亚, 中国"))
+        expect(page.locator("#card-preview")).to_contain_text(T("Australia, China", "澳大利亚、中国"))
         expect(page.locator("#other-topic")).to_be_hidden()
         for key, text in (("place", T("Hong Kong", "香港")), ("speech", T("Cantonese", "粤语"))):
             expect(page.locator(f"#{key}-other")).to_be_hidden()
