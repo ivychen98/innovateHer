@@ -532,7 +532,13 @@ export const dictionary = {
   "Emergency": "緊急電話",
   "Police": "報警",
   "Ambulance": "急救",
-  "From a mobile": "手機撥打"
+  "From a mobile": "手機撥打",
+  "Record together": "一起錄製",
+  "Time confirmed by both. When it’s time, go to the recording room below, agree to record and join the call together.": "雙方已確認時間。到時間後，前往下方錄製間，同意錄音並一起進入通話。",
+  "Go to the recording room": "前往錄製間",
+  "Your episodes": "你的播客",
+  "Open episode": "打開播客",
+  "Episodes appear here once you start co-creating with another member.": "和其他成員開始共創後，播客會顯示在這裡。"
  },
  "ko": {
   "Demo member": "데모 멤버",
@@ -1065,7 +1071,13 @@ export const dictionary = {
   "Emergency": "긴급 전화",
   "Police": "경찰",
   "Ambulance": "구급",
-  "From a mobile": "휴대전화로"
+  "From a mobile": "휴대전화로",
+  "Record together": "함께 녹음하기",
+  "Time confirmed by both. When it’s time, go to the recording room below, agree to record and join the call together.": "두 사람 모두 시간을 확인했어요. 시간이 되면 아래 녹음실로 가서 녹음에 동의하고 함께 통화에 들어오세요.",
+  "Go to the recording room": "녹음실로 가기",
+  "Your episodes": "내 에피소드",
+  "Open episode": "에피소드 열기",
+  "Episodes appear here once you start co-creating with another member.": "다른 회원과 공동 제작을 시작하면 에피소드가 여기에 표시돼요."
  },
  "ja": {
   "Demo member": "デモメンバー",
@@ -1598,7 +1610,13 @@ export const dictionary = {
   "Emergency": "緊急通報",
   "Police": "警察",
   "Ambulance": "救急",
-  "From a mobile": "携帯電話から"
+  "From a mobile": "携帯電話から",
+  "Record together": "一緒に収録",
+  "Time confirmed by both. When it’s time, go to the recording room below, agree to record and join the call together.": "二人とも時間を確認しました。時間になったら下の収録ルームで録音に同意し、一緒に通話に参加してください。",
+  "Go to the recording room": "収録ルームへ",
+  "Your episodes": "あなたのエピソード",
+  "Open episode": "エピソードを開く",
+  "Episodes appear here once you start co-creating with another member.": "ほかのメンバーと共同制作を始めると、ここにエピソードが表示されます。"
  },
  "es": {
   "Demo member": "Miembro de demostración",
@@ -2131,7 +2149,13 @@ export const dictionary = {
   "Emergency": "Emergencias",
   "Police": "Policía",
   "Ambulance": "Ambulancia",
-  "From a mobile": "Desde un móvil"
+  "From a mobile": "Desde un móvil",
+  "Record together": "Grabar juntas",
+  "Time confirmed by both. When it’s time, go to the recording room below, agree to record and join the call together.": "Ambas confirmaron la hora. Cuando llegue el momento, ve a la sala de grabación de abajo, acepta grabar y únanse a la llamada.",
+  "Go to the recording room": "Ir a la sala de grabación",
+  "Your episodes": "Tus episodios",
+  "Open episode": "Abrir episodio",
+  "Episodes appear here once you start co-creating with another member.": "Tus episodios aparecerán aquí cuando empieces a co-crear con otra miembro."
  },
  "vi": {
   "Demo member": "Thành viên demo",
@@ -2664,7 +2688,13 @@ export const dictionary = {
   "Emergency": "Khẩn cấp",
   "Police": "Công an",
   "Ambulance": "Cấp cứu",
-  "From a mobile": "Từ điện thoại di động"
+  "From a mobile": "Từ điện thoại di động",
+  "Record together": "Cùng ghi âm",
+  "Time confirmed by both. When it’s time, go to the recording room below, agree to record and join the call together.": "Cả hai đã xác nhận thời gian. Đến giờ, hãy vào phòng ghi âm bên dưới, đồng ý ghi âm và cùng vào cuộc gọi.",
+  "Go to the recording room": "Đến phòng ghi âm",
+  "Your episodes": "Các tập của bạn",
+  "Open episode": "Mở tập",
+  "Episodes appear here once you start co-creating with another member.": "Các tập sẽ hiện ở đây khi bạn bắt đầu cùng sáng tạo với thành viên khác."
  },
  "hi": {
   "Demo member": "डेमो सदस्य",
@@ -3197,6 +3227,12 @@ export const dictionary = {
   "Emergency": "आपातकाल",
   "Police": "पुलिस",
   "Ambulance": "एम्बुलेंस",
-  "From a mobile": "मोबाइल से"
+  "From a mobile": "मोबाइल से",
+  "Record together": "साथ में रिकॉर्ड करें",
+  "Time confirmed by both. When it’s time, go to the recording room below, agree to record and join the call together.": "दोनों ने समय की पुष्टि कर दी है। समय होने पर नीचे रिकॉर्डिंग रूम में जाएँ, रिकॉर्डिंग के लिए सहमति दें और साथ में कॉल में जुड़ें।",
+  "Go to the recording room": "रिकॉर्डिंग रूम पर जाएँ",
+  "Your episodes": "आपके एपिसोड",
+  "Open episode": "एपिसोड खोलें",
+  "Episodes appear here once you start co-creating with another member.": "किसी अन्य सदस्य के साथ सह-निर्माण शुरू करने पर एपिसोड यहाँ दिखेंगे।"
  }
 }

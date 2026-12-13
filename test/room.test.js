@@ -7,7 +7,7 @@ function setup(rooms) {
   let click
   const root = { addEventListener: (type, listener) => { if (type === 'click') click = listener }, querySelector: () => null }
   const api = {
-    async room(partner, action = 'read') { calls.push(['room', action]); return rooms.shift() },
+    async room(partner, action = 'read') { calls.push(['room', action]); const result = rooms.shift(); if (result instanceof Error) throw result; return result },
     async roomSend(partner, kind) { calls.push(['send', kind]); return 1 },
     async roomPoll() { return [] },
   }
@@ -49,4 +49,14 @@ test('recording needs both agreements and a connected call', async () => {
   assert.doesNotMatch(html, /data-room-action="record"/)
   assert.equal(room.call, 'idle')
   assert.equal(room.recording, 'off')
+})
+
+test('a missing recording-room RPC is reported and the room can be retried', async () => {
+  const failure = Object.assign(new Error('Function not found'), { code: 'PGRST202' })
+  const { room, press } = setup([failure, { open: true, myConsent: 'pending', partnerConsent: 'pending' }])
+  room.view()
+  await tick()
+  assert.match(room.view(), /server is missing the recording-room update/)
+  await press('retry-room')
+  assert.match(room.view(), /Join voice call/)
 })

@@ -13,7 +13,7 @@ grant select on auth.users to authenticated;
 insert into auth.users (email, email_confirmed_at) values ('unburwomen-a@example.com', now()), ('unburwomen-b@example.com', now()), ('someone@example.com', now()), ('ivy@example.com', now()), ('mia@example.com', now()), ('judge@example.com', now()), ('eve@example.com', now()), ('shy@example.com', now());
 `)
 const m = 'supabase/migrations/'
-for (const f of ['202612130001_exchange_and_cocreation.sql','202612130002_demo_reset.sql','202612130003_episode_outline_booking.sql','202612130004_member_cards.sql','202612130005_member_pairs.sql','202612130006_block_report.sql','202612130007_recording_room.sql'])
+for (const f of ['202612130001_exchange_and_cocreation.sql','202612130002_demo_reset.sql','202612130003_episode_outline_booking.sql','202612130004_member_cards.sql','202612130005_member_pairs.sql','202612130006_block_report.sql','202612130007_recording_room.sql','202612130008_demo_recording_room.sql'])
   await db.exec(readFileSync(new URL('../' + m + f, import.meta.url), 'utf8'))
 const ids = Object.fromEntries((await db.query(`select email, id from auth.users`)).rows.map(r => [r.email.startsWith('unburwomen-') ? r.email.split('-')[1][0].toUpperCase() : r.email.startsWith('someone') ? 'X' : r.email.split('@')[0], r.id]))
 async function rows(who, sql, params = []) {
@@ -171,7 +171,7 @@ ok((await db.query(`select count(*)::int n from public.uw_reports`)).rows[0].n =
 ok((await as('mia', `select public.uw_report($1, 'private', '', true) r`, [ids.ivy])).r === true && (await rows('mia', `select * from public.uw_my_blocks()`)).length === 1, 'report and block in one step')
 ok(!(await disc('mia')).some(r => r.card.nickname === 'ivy'), 'reporter who also blocked no longer sees Ivy')
 
-// UW-35 recording room
+// UW-37 to UW-39b recording room
 const room = (who, partner, a = 'read') => as(who, `select public.uw_pair_room($1,$2) r`, [ids[partner], a]).then(r => r.r ?? r)
 const send = (who, partner, kind, payload = '') => as(who, `select public.uw_room_send($1,$2,$3) r`, [ids[partner], kind, payload]).then(r => r.r ?? r)
 const poll = (who, partner, after = 0) => rows(who, `select * from public.uw_room_poll($1,$2)`, [ids[partner], after])
@@ -206,4 +206,33 @@ r = await room('ivy', 'judge'); ok(r.open && r.myConsent === 'pending' && r.part
 await as('ivy', `select public.uw_block($1) r`, [ids.judge])
 ok((await room('judge', 'ivy')).error?.includes('available') && (await send('judge', 'ivy', 'hello')).error, 'blocked pair cannot use the room')
 await as('ivy', `select public.uw_block($1, false) r`, [ids.judge])
+}
+
+// Demo recording room (A and B, #live)
+{
+const droom = (who, a = 'read') => as(who, `select public.uw_demo_room($1) r`, [a]).then(r => r.r ?? r)
+const dsend = (who, kind, payload = '') => as(who, `select public.uw_demo_room_send($1,$2) r`, [kind, payload]).then(r => r.r ?? r)
+const dpoll = (who, after = 0) => rows(who, `select * from public.uw_demo_room_poll($1)`, [after])
+await flow('A','reset'); await ep('A','reset')
+await flow('A','send-exchange'); await flow('B','accept-exchange'); await flow('A','invite'); await flow('B','accept-invite')
+await flow('B','propose-topic','Work',null); await flow('A','confirm-topic',null,'Work'); await flow('A','start')
+ok((await droom('A')).open === false, 'demo room closed before outlines and time')
+ok((await droom('X')).error?.includes('Access denied'), 'third account has no demo room')
+await ep('A','submit-outline',{body:'A plan'}); await ep('B','submit-outline',{body:'B plan'})
+const t1 = new Date(Date.now() + 864e5).toISOString()
+await ep('A','propose-time',{at:t1, lang:'en'}); await ep('B','accept-time',{v:1})
+let d = await droom('A'); ok(d.open && d.caller === true && d.myConsent === 'pending', 'demo room opens after a confirmed time; A calls')
+ok((await droom('B')).caller === false, 'B answers')
+ok((await dsend('A','rec-start')).error?.includes('consent_needed'), 'demo recording needs both')
+await droom('A','agree'); d = await droom('B','agree'); ok(d.myConsent === 'agree' && d.partnerConsent === 'agree', 'both agree in demo')
+ok(!(await dsend('A','offer','{"x":1}')).error, 'A sends offer')
+let got = await dpoll('B'); ok(got.length === 1 && got[0].kind === 'offer', 'B receives the demo offer')
+ok((await dpoll('A')).length === 0, 'A does not receive her own message')
+ok(!(await dsend('B','rec-start')).error, 'demo recording starts')
+ok((await rows('X', `select * from public.uw_demo_room_poll(0)`)).error, 'third account cannot read demo messages')
+await ep('A','propose-time',{at:new Date(Date.now() + 2*864e5).toISOString(), lang:'en'})
+ok((await droom('A')).open === false, 'new demo time closes the room')
+await ep('B','accept-time',{v:2}); d = await droom('A'); ok(d.open && d.myConsent === 'pending' && d.partnerConsent === 'pending', 'new demo time asks both again')
+// Member pair messages stay separate from demo messages
+ok((await rows('ivy', `select * from public.uw_room_poll($1, 0)`, [ids.judge])).every(r => r.kind !== 'offer' || r.payload !== '{"x":1}'), 'demo messages never appear in a member room')
 }

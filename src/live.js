@@ -83,7 +83,7 @@ export function liveDemo(root, { t, escape, render, api = liveClient(), pair = n
     ['Send exchange request','发起交换'], pair ? ['Cards exchanged','已交换卡片'] : ['B accepts the exchange','B 接受交换'],
     ['Invite to co-create','邀请共创'], pair ? ['Agree to co-create','同意共创'] : ['B accepts co-creation','B 接受共创'],
     ['Agree on a topic','共同确认话题'], ['Start co-creating','开始共创'],
-    ['Write outlines','准备提纲'], ['Book a time','预约'],
+    ['Write outlines','准备提纲'], ['Book a time','预约'], ['Record together','一起录制'],
   ]
   function nextText(next) {
     const other = partner()
@@ -107,7 +107,7 @@ export function liveDemo(root, { t, escape, render, api = liveClient(), pair = n
       'time-propose': ['Both outlines are in. Propose a time to talk.', '双方提纲都已提交，来约一个时间吧。'],
       'time-wait': [`You proposed a time. Waiting for ${other} to confirm it.`, `你提议了一个时间，等待 ${other} 确认。`],
       'time-answer': [`${other} proposed a time. Confirm it or suggest another.`, `${other} 提议了一个时间，你可以确认或提议其他时间。`],
-      'booked': ['Time confirmed by both. Recording and publishing continue in the local demo for now.', '双方已确认时间。录音和发布目前在本地演示中继续体验。'],
+      'booked': ['Time confirmed by both. When it’s time, go to the recording room below, agree to record and join the call together.', '双方已确认时间。到时间后，前往下方录制间，同意录音并一起进入通话。'],
     }
     return t(...texts[next])
   }
@@ -156,7 +156,8 @@ export function liveDemo(root, { t, escape, render, api = liveClient(), pair = n
     const now = progress(state)
     return `<section class="panel steps-panel"><span class="cap">${t('Progress','进度')}</span>
         <h2>${t(`Your episode with ${partner()}`,`你和 ${partner()} 的播客`)}</h2>${steps()}
-        <p class="next"><strong>${t('Next','下一步')}</strong><span>${nextText(now.next)}</span></p></section>
+        <p class="next"><strong>${t('Next','下一步')}</strong><span>${nextText(now.next)}</span></p>
+        ${now.next === 'booked' && browser ? `<div class="actions"><button type="button" class="primary" data-go-room>${t('Go to the recording room','前往录制间')}</button></div>` : ''}</section>
         <div class="two">${inbox()}${episode()}</div>${planning()}`
   }
   function inbox() {
@@ -220,12 +221,14 @@ export function liveDemo(root, { t, escape, render, api = liveClient(), pair = n
     if (!state.ep.started) return ''
     return `<div class="two plan">${outlinePanel()}${bookingPanel()}</div>${roomPanel()}`
   }
-  // UW-35: the recording room opens once a time is confirmed and both outlines are in.
+  // UW-37, UW-38: the recording room opens once a time is confirmed and both outlines are in.
   let room = null
   function roomPanel() {
     const ep = state.ep
-    if (!pair || !browser || ep.booking?.status !== 'accepted' || !ep.mySubmitted || !ep.partnerSubmitted) return ''
-    room ??= recordingRoom({ root, t, escape, api, partner: pair.id, name: state?.partner?.nickname || pair.name, redraw, active: onLive })
+    if (!browser || ep.booking?.status !== 'accepted' || !ep.mySubmitted || !ep.partnerSubmitted) return ''
+    // The demo uses its own room functions; A and B are fixed test accounts.
+    const roomApi = pair ? api : { room: (_, action) => api.demoRoom(action), roomSend: (_, kind, payload) => api.demoRoomSend(kind, payload), roomPoll: (_, after) => api.demoRoomPoll(after) }
+    room ??= recordingRoom({ root, t, escape, api: roomApi, partner: pair ? pair.id : 'demo', name: pair ? (state?.partner?.nickname || pair.name) : partner(), redraw, active: onLive })
     return room.view()
   }
   function outlinePanel() {
@@ -340,6 +343,12 @@ export function liveDemo(root, { t, escape, render, api = liveClient(), pair = n
   }
   root.addEventListener('click', event => {
     if (!onLive()) return
+    if (event.target.closest('[data-go-room]')) {
+      const heading = root.querySelector('.room h2')
+      heading?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      heading?.focus({ preventScroll: true })
+      return
+    }
     const action = event.target.closest('[data-live-action]')?.dataset.liveAction
     if (!action) return
     if (action === 'ask-reset' || action === 'cancel-reset') {

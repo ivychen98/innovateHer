@@ -1,4 +1,4 @@
--- Recording room (UW-35): a live voice call between the two members of a pair, recorded on each
+-- Recording room (UW-37 to UW-39b): a live voice call between the two members of a pair, recorded on each
 -- member's own device only after both have agreed.
 --   * The room opens once the pair has started co-creating, both outlines are submitted and a
 --     time is confirmed by both. Blocked pairs (UW-34) cannot use it.

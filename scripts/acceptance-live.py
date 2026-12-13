@@ -125,6 +125,19 @@ def room_action(me, partner, act):
                  "caller": me == min(me, partner), "cursor": len(signals)}
 
 
+def demo_room(who, act):
+    e = episode
+    if who not in ("A", "B"): return 403, {"code": "42501", "message": "Access denied"}
+    if not flow["started"] or e["status"] != "accepted" or not all(e["submitted"].values()):
+        return (200, {"open": False}) if act == "read" else (400, {"code": "P0001", "message": "room_closed"})
+    consent = e.setdefault("consent", {})
+    if act in ("agree", "decline", "withdraw"):
+        consent[who] = {"agree": "agree", "decline": "decline", "withdraw": "pending"}[act]
+    other = "B" if who == "A" else "A"
+    return 200, {"open": True, "myConsent": consent.get(who, "pending"), "partnerConsent": consent.get(other, "pending"),
+                 "caller": who == "A", "cursor": 0}
+
+
 def room_send(me, partner, kind, payload):
     p, problem = room_pair(me, partner)
     if problem: return problem
@@ -275,6 +288,13 @@ def fake_supabase(route):
         reports.append((who, body.get("partner"), body.get("reason"), body.get("details")))
         if body.get("also_block"): blocks.add((who, body.get("partner")))
         return route.fulfill(status=200, json=True)
+    if "/rpc/uw_demo_room_poll" in req.url:
+        return route.fulfill(status=200, json=[])
+    if "/rpc/uw_demo_room_send" in req.url:
+        return route.fulfill(status=200, json=1)
+    if "/rpc/uw_demo_room" in req.url:
+        status, data = demo_room(who, body.get("action", "read"))
+        return route.fulfill(status=status, json=data)
     if "/rpc/uw_pair_room" in req.url:
         if not who: return route.fulfill(status=401, json={"message": "JWT required"})
         status, data = room_action(who, body.get("partner"), body.get("action", "read"))
@@ -414,6 +434,12 @@ def run(lang, viewport, mobile):
         a.locator("#live-booking button").click()
         btn(b, "Accept time", "接受时段").click(timeout=8000)
         expect(a.get_by_text(T("Time confirmed by both", "双方已确认时间"))).to_be_visible(timeout=8000)
+        # After booking: a clear way into the recording room, with consent from both
+        btn(a, "Go to the recording room", "前往录制间").click()
+        expect(a.locator(".room h2")).to_be_focused(timeout=8000)
+        a.locator(".room").get_by_role("button", name=T("Agree to record", "同意录音"), exact=True).click()
+        expect(b.locator(".room-consent")).to_contain_text(T("Agreed to record", "已同意录音"), timeout=12000)
+        expect(b.locator(".room").get_by_role("button", name=T("Join voice call", "进入语音通话"))).to_be_visible()
         # UW-31c: a new time needs fresh confirmation; B's page shows the new request
         a.locator('#live-booking input[name="at"]').fill("2030-01-16T19:00")
         a.locator("#live-booking button").click()
@@ -610,7 +636,7 @@ def run_pairs(lang, viewport, mobile):
 
 
 def run_room(lang, viewport, mobile):
-    """UW-35: two members in a booked pair agree, join a real WebRTC call (fake microphones) and record locally."""
+    """UW-37 to UW-39b: two members in a booked pair agree, join a real WebRTC call (fake microphones) and record locally."""
     fresh_accounts()
     T = (lambda en, zh: zh) if lang == "zh" else (lambda en, zh: en)
     for uid, nick in (("ivy", "Ivy"), ("mia", "Mia")):

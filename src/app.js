@@ -539,9 +539,19 @@ function captureCard(form) {
   card = { ...card, ...Object.fromEntries(values), topics: values.getAll('topics'), place: values.getAll('place'), speech: values.getAll('speech') }
 }
 
+// Member episodes with a confirmed time lead straight to their recording room.
+function memberEpisodes() {
+  if (!account.signedIn) return ''
+  const booked = (myPairs || []).filter(pair => pair.started)
+  return `<section class="panel"><span class="cap">${t('Members','成员')}</span><h2>${t('Your episodes','你的播客')}</h2>
+    ${myPairs === null ? `<p class="note">${t('Loading…','加载中…')}</p>` : booked.length ? booked.map(pair => `<div class="item"><span class="orb sm" aria-hidden="true"></span>
+      <div class="grow"><strong>${esc(pair.nickname || t('Member','成员'))}</strong><small>${pair.booking === 'accepted' ? t('Time confirmed by both','双方已确认时间') : t('Co-creation started','已开始共创')}</small></div>
+      <a class="button${pair.booking === 'accepted' ? ' primary' : ''}" href="#member/${pair.partner}">${pair.booking === 'accepted' ? t('Go to the recording room','前往录制间') : t('Open episode','打开播客')}</a></div>`).join('')
+      : `<p class="note">${t('Episodes appear here once you start co-creating with another member.','和其他成员开始共创后，播客会显示在这里。')}</p>`}</section>`
+}
 function episodes() {
   const entries = members.filter(member => !safety.blocked.includes('demo:' + member.id) && demoState.episodes[member.id] && (actor === 'self' || actor === member.id))
-  return `<h1>${t('Demo episodes','演示播客')}</h1>${entries.length ?
+  return `${memberEpisodes()}<h1>${t('Demo episodes','演示播客')}</h1>${entries.length ?
     entries.map(member => episodeCard(member, demoState.episodes[member.id])).join('') :
     `<p>${t('Episode invitations appear after a card exchange.','交换卡片后可发出播客邀请。')}</p>`}`
 }
@@ -771,7 +781,7 @@ function render() {
   `
   if (['card', 'account'].includes(route) && account.signedIn && !accountCard && !accountLoading) loadAccountCard()
   if (['discover', 'member'].includes(route) && !membersLoading && Date.now() - membersLoadedAt > 20000) loadMembers()
-  if (route === 'inbox' && account.signedIn && myPairs === null && !pairsLoading) loadPairs()
+  if (['inbox', 'episodes'].includes(route) && account.signedIn && myPairs === null && !pairsLoading) loadPairs()
   if (['discover', 'member'].includes(route) && account.signedIn && myBlocks === null && !blocksLoading) loadBlocks()
   if (firstVisit || languageOpen) {
     const dialog = app.querySelector('dialog')
@@ -1096,7 +1106,7 @@ window.addEventListener('hashchange', () => {
   if (location.hash === '#live') live.refresh()
   const memberRoute = location.hash.match(/^#member\/(.+)$/)
   if (memberRoute && account.signedIn && pairFlows[memberRoute[1]]) pairFlows[memberRoute[1]].refresh()
-  if (location.hash === '#inbox' && account.signedIn) { myPairs = myPairs ?? null; loadPairs() }
+  if (['#inbox', '#episodes'].includes(location.hash) && account.signedIn) { myPairs = myPairs ?? null; loadPairs() }
 })
 window.addEventListener('storage', event => {
   if (event.key === 'uw-demo') {

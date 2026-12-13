@@ -43,7 +43,7 @@ Drafts and activity are stored in the current browser. Reset the walkthrough fro
 
 ### Set up a fresh Supabase project
 
-1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**), then [202612130003_episode_outline_booking.sql](supabase/migrations/202612130003_episode_outline_booking.sql) (outlines and booking, UW-30 and UW-31), then [202612130004_member_cards.sql](supabase/migrations/202612130004_member_cards.sql) (accounts' cards and Discover, UW-23 and UW-24), then [202612130005_member_pairs.sql](supabase/migrations/202612130005_member_pairs.sql) (exchange to booking between any two members), then [202612130006_block_report.sql](supabase/migrations/202612130006_block_report.sql) (block and report, UW-34), then [202612130007_recording_room.sql](supabase/migrations/202612130007_recording_room.sql) (recording room, UW-37 through UW-39). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
+1. In the Supabase SQL Editor, run the migrations in order: [202612130001_exchange_and_cocreation.sql](supabase/migrations/202612130001_exchange_and_cocreation.sql), then [202612130002_demo_reset.sql](supabase/migrations/202612130002_demo_reset.sql) (adds **Reset demo for both**), then [202612130003_episode_outline_booking.sql](supabase/migrations/202612130003_episode_outline_booking.sql) (outlines and booking, UW-30 and UW-31), then [202612130004_member_cards.sql](supabase/migrations/202612130004_member_cards.sql) (accounts' cards and Discover, UW-23 and UW-24), then [202612130005_member_pairs.sql](supabase/migrations/202612130005_member_pairs.sql) (exchange to booking between any two members), then [202612130006_block_report.sql](supabase/migrations/202612130006_block_report.sql) (block and report, UW-34), then [202612130007_recording_room.sql](supabase/migrations/202612130007_recording_room.sql) (recording room, UW-37 through UW-39), then [202612130008_demo_recording_room.sql](supabase/migrations/202612130008_demo_recording_room.sql) (the same room for the A/B demo). If using a different project, update the project URL and public (publishable) key in [the browser client](src/live-api.js). Never put a service-role key in the browser.
 2. In **Authentication → Users**, create and auto-confirm `unburwomen-a@example.com` and `unburwomen-b@example.com`. Set a separate password for each test account. The existing Unburwomen project already has both test accounts.
 
 ### Accounts and member cards (UW-21, UW-23, UW-24)
@@ -66,7 +66,7 @@ Every card other than your own has a **•••** menu:
 
 ### Recording room
 
-When both outlines are submitted and both members have confirmed a time, the member page shows a **Recording room**:
+When both outlines are submitted and both members have confirmed a time, the progress card says so and offers **Go to the recording room**, which jumps to the **Recording room** at the bottom of the member page (and of the A/B demo on `#live`). **Episodes** also lists each member episode with a link to its room:
 
 1. Each member chooses **Agree to record** or **Not this time**. Consent is stored per member in Supabase and is asked again whenever the time changes.
 2. Both press **Join voice call**. The browser asks for the microphone. Audio goes directly between the two browsers (WebRTC); only the set-up messages pass through Supabase (`uw_room_send` / `uw_room_poll`, readable only by the two members).
@@ -91,6 +91,6 @@ The call uses a public STUN server and no TURN relay, so a few strict networks (
    8. Once both outlines are submitted, one person picks a date, time and conversation language and selects **Send booking request**. The other selects **Accept time**. Each sees the time in her own time zone.
    9. Either person can **Cancel booking**. Suggesting a new time always needs the other person to accept again; an answer to an older request is refused.
 
-The Supabase walkthrough covers sign-in, exchange, co-creation, outlines and booking. The separate member recording room supports a live call and local recording as described above. The local walkthrough simulates recording and publishing. Public publishing is deferred.
+The Supabase walkthrough covers sign-in, exchange, co-creation, outlines and booking. Both the member recording room and the A/B demo's recording room support a live call and local recording as described above. The local walkthrough simulates recording and publishing. Public publishing is deferred.
 
 Exchange and co-creation notifications appear in the on-site inbox. Test accounts sign in with email and password. Returning to an invitation from an email link (UW-26b) is deferred.

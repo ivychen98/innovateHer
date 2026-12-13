@@ -151,7 +151,7 @@ export function liveClient() {
     async report(partner, reason, details = '', alsoBlock = false) {
       return rpc('uw_report', { partner, reason, details, also_block: alsoBlock })
     },
-    // UW-35: recording room. Consent is stored per member; call set-up messages go through the database.
+    // UW-37 to UW-39b: recording room. Consent is stored per member; call set-up messages go through the database.
     async room(partner, action = 'read') {
       return rpc('uw_pair_room', { partner, action })
     },
@@ -160,6 +160,16 @@ export function liveClient() {
     },
     async roomPoll(partner, after = 0) {
       return (await rpc('uw_room_poll', { partner, after })) || []
+    },
+    // The same room for the two-account demo (A and B on #live).
+    async demoRoom(action = 'read') {
+      return rpc('uw_demo_room', { action })
+    },
+    async demoRoomSend(kind, payload = '') {
+      return rpc('uw_demo_room_send', { kind, payload })
+    },
+    async demoRoomPoll(after = 0) {
+      return (await rpc('uw_demo_room_poll', { after })) || []
     },
     async myBlocks() {
       return ((await rpc('uw_my_blocks', {})) || []).map(row => ({ id: row.partner, name: row.nickname }))

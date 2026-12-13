@@ -1,4 +1,4 @@
-// UW-35 Recording room: a live voice call between two members, recorded on each member's own
+// UW-37 to UW-39b Recording room: a live voice call between two members, recorded on each member's own
 // device only after both agree. Audio goes directly between the two browsers (WebRTC); only the
 // call set-up messages pass through Supabase (uw_room_send / uw_room_poll). Nothing is uploaded.
 const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }]
@@ -6,6 +6,8 @@ const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }]
 export function recordingRoom({ root, t, escape, api, partner, name, redraw, active, env = globalThis }) {
   let info = null
   let busy = false
+  let reading = false
+  let roomError = ''
   let error = ''
   let call = 'idle' // idle · waiting · connecting · connected · lost
   let talkOnly = false
@@ -32,14 +34,20 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
   const draw = () => { if (active()) redraw() }
 
   async function read() {
+    if (reading) return
+    reading = true
     lastRead = Date.now()
     try {
       const next = await api.room(partner)
       const withdrew = info && both() && !(next.myConsent === 'agree' && next.partnerConsent === 'agree')
       info = next
+      roomError = ''
       if (withdrew && ['on', 'paused'].includes(rec)) finishRecording()
       if (!info.open && call !== 'idle') leave(false)
-    } catch { info = info || { open: false } }
+    } catch (failure) {
+      roomError = failure?.code === 'PGRST202' ? 'migration' : 'unavailable'
+      if (call !== 'idle') await leave(false)
+    } finally { reading = false }
     draw()
   }
 
@@ -67,17 +75,19 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
 
   function peer() {
     closePeer()
-    pc = new env.RTCPeerConnection({ iceServers: ICE_SERVERS })
+    const connection = new env.RTCPeerConnection({ iceServers: ICE_SERVERS })
+    pc = connection
     for (const track of local.getTracks()) pc.addTrack(track, local)
-    pc.addEventListener('track', event => {
+    connection.addEventListener('track', event => {
+      if (connection !== pc) return
       remote = event.streams[0] || new env.MediaStream([event.track])
       if (audio) audio.srcObject = remote
       if (graph) graph.addRemote(remote)
     })
-    pc.addEventListener('connectionstatechange', () => {
-      if (!pc) return
+    connection.addEventListener('connectionstatechange', () => {
+      if (connection !== pc) return
       if (pc.connectionState === 'connected') { call = 'connected'; draw() }
-      if (['failed', 'disconnected'].includes(pc.connectionState) && call === 'connected') {
+      if (pc.connectionState === 'failed' || (pc.connectionState === 'disconnected' && call === 'connected')) {
         call = 'lost'
         if (['on', 'paused'].includes(rec)) finishRecording()
         draw()
@@ -154,9 +164,9 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
 
   async function join() {
     await job(async () => {
-      local = await env.navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
       info = await api.room(partner)
       if (!info.open) throw new Error('room_closed')
+      local = await env.navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
       cursor = Number(info.cursor) || 0
       if (!audio) {
         audio = env.document.createElement('audio')
@@ -167,7 +177,10 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
       }
       call = 'waiting'
       lastHello = Date.now()
-      await send('hello')
+      try { await send('hello') } catch (failure) {
+        await leave(false)
+        throw failure
+      }
       env.clearInterval(loop)
       loop = env.setInterval(poll, 1000)
       meter()
@@ -176,7 +189,9 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
 
   function closePeer() {
     offeredAt = 0
-    if (pc) { pc.close(); pc = null }
+    const connection = pc
+    pc = null
+    connection?.close()
     remote = null
     if (audio) audio.srcObject = null
   }
@@ -267,6 +282,7 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
     if (!control || !active()) return
     const action = control.dataset.roomAction
     if (['agree', 'decline', 'withdraw'].includes(action)) return job(async () => { info = await api.room(partner, action); if (action !== 'agree' && ['on', 'paused'].includes(rec)) finishRecording() })
+    if (action === 'retry-room') return read()
     if (action === 'join') return join()
     if (action === 'leave') return leave()
     if (action === 'talk') { talkOnly = !talkOnly; return draw() }
@@ -277,10 +293,17 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
   })
 
   function view() {
-    if (!info) { if (!busy) queueMicrotask(read); return '' }
-    if (!info.open) return ''
     const button = (action, label, { primary = false, disabled = false } = {}) =>
       `<button type="button" data-room="${partner}" data-room-action="${action}"${primary ? ' class="primary"' : ''} ${busy || disabled ? 'disabled' : ''}>${label}</button>`
+    if (roomError) {
+      const message = roomError === 'migration'
+        ? t('The server is missing the recording-room update.', '服务器尚未部署录制间更新。')
+        : t('Could not load the recording room. Try again.', '无法加载录制间，请重试。')
+      return `<section class="panel room"><h2 tabindex="-1">${t('Recording room', '录制间')}</h2>
+        <p role="status">${message}</p>${button('retry-room', t('Retry', '重试'))}</section>`
+    }
+    if (!info) { if (!busy && !reading) queueMicrotask(read); return '' }
+    if (!info.open) return ''
     const consentText = value => value === 'agree' ? t('Agreed to record', '已同意录音') : value === 'decline' ? t('Not recording this time', '这次不录音') : t('Not decided yet', '尚未决定')
     const errors = { mic: ['Microphone not available. Allow microphone access in your browser and try again.', '无法使用麦克风。请在浏览器中允许麦克风权限后重试。'],
       consent: ['Both of you need to agree before recording.', '双方都同意后才能录音。'], other: ['Couldn’t finish that. Try again.', '操作没有完成，请重试。'] }
@@ -301,7 +324,7 @@ export function recordingRoom({ root, t, escape, api, partner, name, redraw, act
       : `<div class="actions">${button('record', both() ? t('Start recording', '开始录音') : t('Start recording · needs both', '开始录音 · 需双方同意'), { primary: true, disabled: !both() || call !== 'connected' })}</div>
         ${both() && call !== 'connected' ? `<p class="note">${t('Join the call together to start recording.', '双方都进入通话后才能开始录音。')}</p>` : ''}`
     return `<section class="panel room" aria-labelledby="room-title-${partner}"><span class="cap">${t('Recording room', '录制间')}</span>
-      <h2 id="room-title-${partner}">${say('Record your episode with {}', '和 {} 录制本期播客')}</h2>
+      <h2 id="room-title-${partner}" tabindex="-1">${say('Record your episode with {}', '和 {} 录制本期播客')}</h2>
       ${error ? `<p role="alert" class="error">${t(...errors[error])}</p>` : ''}
       ${consent}
       <div class="room-call"><div class="room-status" role="status"><span class="dot ${call}" aria-hidden="true"></span>${status}
